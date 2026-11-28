@@ -10,6 +10,7 @@
 ## IconTexture: Interface\AddOns\BindCards\Assets\BindCardsIcon
 ## Category: Mimezu's Suite
 
+MimezuPad.lua
 Core.lua
 Conditions.lua
 Bindings.lua
