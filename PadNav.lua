@@ -55,20 +55,28 @@ function PadNav.Tabs(dir)
     if key and key ~= current then UI:SelectBinder(key) end
 end
 
--- The binder's cards, ids in the Card Stack order
-function PadNav.Cards()
-    local _, key, model = UI:EnsureBinderSelection()
+-- The binder shown now, read only (no selection repaired on a read path)
+function PadNav.BinderKey()
+    local settings = BindCardsDB and BindCardsDB.settings or {}
+    return UI.selectedBinderKey or settings.selectedBinderKey or "general"
+end
+
+-- The binder's cards, ids in the Card Stack order (key, model: read only)
+function PadNav.Cards(key, model)
     local ids = {}
     if not (model and model[key] and UI.FlattenCards) then return ids end
     for _, info in ipairs(UI.FlattenCards(model[key].cards, PanelMode())) do ids[#ids + 1] = CardID(info.card) end
     return ids
 end
 
-function PadNav.HasGroups(popup) return not popup and #PadNav.Cards() > 1 end
+function PadNav.HasGroups(popup)
+    return not popup and #PadNav.Cards(PadNav.BinderKey(), UI:GetBinderModel()) > 1
+end
 
 function PadNav.Groups(dir, popup)
     if popup then return false end
-    local ids = PadNav.Cards()
+    local _, key, model = UI:EnsureBinderSelection()
+    local ids = PadNav.Cards(key, model)
     if #ids < 2 then return false end
     local id = PadNav.Step(ids, CardID(UI:GetSelectedCard()), dir)
     if id then UI:SelectCard(id) end
@@ -153,46 +161,97 @@ local function TileTip(tile, shown)
     elseif GameTooltip and GameTooltip:IsOwned(tile) then GameTooltip:Hide() end
 end
 
+-- (Y only on a spell or macro tile, where the right click has a menu; the
+-- tiles are reused, so this follows each refresh)
 local function MarkTile(tile)
     if not tile then return end
-    tile.padY, tile.padTip = TileMenu, TileTip
+    local entry = tile.entry
+    tile.padTip = TileTip
+    tile.padY = entry and (IsSpell(entry) or IsMacro(entry)) and TileMenu or nil
     tile.padX = PanelMode() and TileBind or nil
 end
 
 local function MarkView(view)
     if not view then return end
-    local function Menu() UI:ShowCardMenu(Shown(view.actions) and view.actions or view.tab, view.card) end
-    view.padY = Menu
-    if view.tab then view.tab.padY = Menu end
-    view.padSwitch = function()
-        local b = view.enable
-        if Shown(b) and b:IsEnabled() then b:Click() end
-    end
-    if view.columns then view.columns.padY = function() view.columns:Click("RightButton") end end
-    for _, grip in ipairs({ view.resizeGrip, view.paperResizeGrip }) do
-        if grip then grip.padSkip = true end
+    if not rawget(view, "padSwitch") then
+        local function Menu() UI:ShowCardMenu(Shown(view.actions) and view.actions or view.tab, view.card) end
+        view.padY = Menu
+        if view.tab then view.tab.padY = Menu end
+        view.padSwitch = function()
+            local b = view.enable
+            if Shown(b) and b:IsEnabled() then b:Click() end
+        end
+        if view.columns then view.columns.padY = function() view.columns:Click("RightButton") end end
+        for _, grip in ipairs({ view.resizeGrip, view.paperResizeGrip }) do
+            if grip then grip.padSkip = true end
+        end
     end
     for _, tile in ipairs(view.tiles or {}) do MarkTile(tile) end
 end
 
--- (X follows the mode: only Panel mode has one)
+-- (X follows the mode: only Panel mode has one; Y follows the tile's entry)
 function PadNav.MarkAll()
     for _, view in pairs(UI.cardViews or {}) do MarkView(view) end
+end
+
+-- Where the focus starts: the selected card's first tile, else the binder tab
+function PadNav.First()
+    local view = UI.cardViews and UI.cardViews[UI.selectedCardID]
+    local tile = view and view.tiles and view.tiles[1]
+    if tile and Visible(tile) then return tile end
+    local tabs = { general = UI.generalBinder, class = UI.classBinder, character = UI.characterBinder }
+    return tabs[PadNav.BinderKey()]
+end
+
+---------------------------------------------------------------------------
+-- The game's pad: Binder mode is click-through and stays open beside the
+-- spellbook, so there (and while the spellbook is shown) every press is the
+-- game's (A jumps, the spellbook's own pad navigation). Panel mode only.
+---------------------------------------------------------------------------
+local SPELLBOOKS = { "PlayerSpellsFrame", "SpellBookFrame" }
+local function SpellbookShown()
+    for _, name in ipairs(SPELLBOOKS) do
+        if Shown(_G[name]) then return true end
+    end
+    return false
+end
+function PadNav.GameHasPad() return not PanelMode() or SpellbookShown() end
+
+-- (only on a change: another panel showing never moves the focus)
+function PadNav.Sync()
+    local pad = PadNav.pad
+    if not (pad and Shown(UI.frame)) then return end
+    local game = PadNav.GameHasPad()
+    if game and PadNav.handedBack ~= true then pad:Leave(); PadNav.handedBack = true
+    elseif not game and PadNav.handedBack == true then pad:Enter(nil); PadNav.handedBack = false end
+end
+
+-- (the spellbook's own show and hide, once it exists: never a field written on it)
+local watched = {}
+local function WatchSpellbook(panel)
+    if watched[panel] then return end
+    for _, name in ipairs(SPELLBOOKS) do
+        if _G[name] == panel then
+            watched[panel] = true
+            panel:HookScript("OnShow", PadNav.Sync)
+            panel:HookScript("OnHide", PadNav.Sync)
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
 -- Attach
 ---------------------------------------------------------------------------
 local WORDS = { PAD3 = "Bind", PAD4 = "Menu", PADTRIGGERS = "Cards" }
+-- (Panel mode only: on the status line, which fades while the pad is in use)
 local function Footer()
     if PanelMode() then return { UI.frame, "BOTTOMLEFT", 13, 10 } end
-    -- (no status line in Binder mode: just below the window)
-    return { UI.frame, "BOTTOMLEFT", 12, -22 }
+    return nil
 end
--- (the legend sits on the status line in Panel mode)
-local function OnActive(on)
-    if UI.statusText then UI.statusText:SetAlpha(on and PanelMode() and 0 or 1) end
+local function Fade(text, on)
+    if text then text:SetAlpha(on and 0 or 1) end
 end
+local function OnActive(on) Fade(UI.statusText, on and PanelMode()) end
 
 function PadNav.Attach()
     local Pad = _G.MimezuPad
@@ -200,11 +259,17 @@ function PadNav.Attach()
     for _, f in ipairs({ UI.windowResizeGrip, UI.spellbookButton }) do f.padSkip = true end
     PadNav.pad = Pad.Attach(UI.frame, {
         tabs = PadNav.Tabs, groups = PadNav.Groups, hasGroups = PadNav.HasGroups,
-        back = PadNav.Back, close = function() UI.closeButton:Click() end,
-        controls = PadNav.Controls, popup = PadNav.Popup, busy = PadNav.Busy,
+        back = PadNav.Back, close = function() UI.closeButton:Click() end, first = PadNav.First,
+        controls = PadNav.Controls, popup = PadNav.Popup,
+        busy = function() return PadNav.GameHasPad() or PadNav.Busy() end,
         footer = Footer, words = WORDS, onActive = OnActive,
     })
-    if UI.modal then UI.modal.padBack = function() UI.modal.cancel:Click(); return true end end
+    -- (after the library's own OnShow: Binder mode hands the page back at once)
+    UI.frame:HookScript("OnShow", PadNav.Sync)
+    -- (closing the window ends the library's Leave too)
+    UI.frame:HookScript("OnHide", function() PadNav.handedBack = nil end)
+    -- (Cancel, then the popup's close returns the focus to the opener)
+    if UI.modal then UI.modal.padBack = function() UI.modal.cancel:Click(); return false end end
     local manager = UI.profileManager
     if manager then
         for _, section in ipairs(manager.librarySections or {}) do
@@ -212,14 +277,15 @@ function PadNav.Attach()
             if bar then bar.padSkip = true end
         end
         PadNav.managerPad = Pad.Attach(manager, {
-            popup = PadNav.Popup, busy = PadNav.Busy, footer = { manager, "BOTTOMLEFT", 12, -22 },
+            popup = PadNav.Popup, busy = PadNav.Busy, footer = { manager, "BOTTOMLEFT", 16, 8 },
+            onActive = function(on) Fade(manager.status, on) end,
         })
     end
     local transfer = UI.profileTransfer
     if transfer then
         PadNav.transferPad = Pad.Attach(transfer, {
             popup = PadNav.Popup, busy = PadNav.Busy, close = function() UI:CloseProfileTransfer() end,
-            footer = { transfer, "BOTTOMLEFT", 12, -22 },
+            footer = { transfer, "BOTTOMLEFT", 24, 22 },
         })
     end
     PadNav.MarkAll()
@@ -229,6 +295,7 @@ if type(hooksecurefunc) == "function" then
     hooksecurefunc(UI, "Build", PadNav.Attach)
     hooksecurefunc(UI, "CreateWorkspaceCard", function(_, id) MarkView(UI.cardViews and UI.cardViews[id]) end)
     hooksecurefunc(UI, "CreateWorkspaceTile", function(_, view, index) MarkTile(view and view.tiles and view.tiles[index]) end)
+    hooksecurefunc(UI, "RefreshWorkspace", PadNav.MarkAll)
     hooksecurefunc(UI, "ShowMenu", function()
         if UI.cardMenu and not rawget(UI.cardMenu, "padBack") then
             UI.cardMenu.padBack = function() return PadNav.MenuBack(UI.cardMenu) end
@@ -236,6 +303,11 @@ if type(hooksecurefunc) == "function" then
     end)
     hooksecurefunc(UI, "ApplyWorkspaceMode", function()
         PadNav.MarkAll()
-        if PadNav.pad then PadNav.pad:Refresh(); OnActive(PadNav.pad.awake) end
+        if PadNav.pad then PadNav.Sync(); PadNav.pad:Refresh(); OnActive(PadNav.pad.awake) end
     end)
+    if _G.ShowUIPanel then
+        hooksecurefunc("ShowUIPanel", function(panel)
+            if panel then WatchSpellbook(panel); PadNav.Sync() end
+        end)
+    end
 end

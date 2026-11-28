@@ -20,6 +20,9 @@ local function frame(parent, shown)
     function f:Click(button) self.clicks[#self.clicks + 1] = button or "LeftButton" end
     function f:SetAlpha(a) self.alpha = a end
     function f:GetChildren() return unpack(self.children) end
+    function f:HookScript(event, fn) self[event] = fn end
+    function f:Show() self.shown = true; if self.OnShow then self.OnShow(self) end end
+    function f:Hide() self.shown = false; if self.OnHide then self.OnHide(self) end end
     return f
 end
 
@@ -33,8 +36,10 @@ MimezuPad = {
         return out
     end,
     Attach = function(window, opts)
-        local h = { window = window, opts = opts, refreshed = 0 }
+        local h = { window = window, opts = opts, refreshed = 0, leaves = 0, enters = 0 }
         function h:Refresh() self.refreshed = self.refreshed + 1 end
+        function h:Leave() self.leaves = self.leaves + 1 end
+        function h:Enter(region) assert(region == nil); self.enters = self.enters + 1 end
         attached[#attached + 1] = h
         return h
     end,
@@ -47,9 +52,10 @@ BindCards = { UI = UI }
 local window = frame(UIParent, false)
 local selected, binder = "c1", "general"
 UI.FlattenCards = function(cards) local out = {}; for _, c in ipairs(cards) do out[#out + 1] = { card = c } end; return out end
-UI.EnsureBinderSelection = function()
-    return nil, binder, { general = { cards = { { id = "c1" }, { id = "c2" }, { id = "c3" } } }, class = { cards = { { id = "k1" } } } }
-end
+local ensured = 0
+local MODEL = { general = { cards = { { id = "c1" }, { id = "c2" }, { id = "c3" } } }, class = { cards = { { id = "k1" } } } }
+UI.GetBinderModel = function() return MODEL end
+UI.EnsureBinderSelection = function() ensured = ensured + 1; UI.selectedBinderKey = binder; return nil, binder, MODEL end
 UI.GetSelectedCard = function() return { id = selected } end
 UI.SelectCard = function(_, id) selected = id end
 UI.SelectBinder = function(_, key) binder = key end
@@ -85,6 +91,7 @@ UI.CreateWorkspaceTile = function(_, view, index)
     view.tiles[index] = tile
     return tile
 end
+UI.RefreshWorkspace = function() end
 UI.ShowMenu = function(self)
     self.cardMenu = self.cardMenu or frame(UIParent)
 end
@@ -103,8 +110,22 @@ local h = attached[1]
 assert(h and h.window == window, 'binder window attached')
 assert(attached[2] == nil, 'no manager or transfer here: none attached')
 assert(UI.windowResizeGrip.padSkip and UI.spellbookButton.padSkip)
-assert(UI.modal.padBack() == true and UI.modal.cancel.clicks[1] == "LeftButton", 'B on the modal: its Cancel')
-window.shown = true
+assert(UI.modal.padBack() == false and UI.modal.cancel.clicks[1] == "LeftButton", 'B on the modal: Cancel, then the opener')
+assert(h.opts.footer() == nil, 'Binder mode: no legend')
+
+-- Binder mode is the game's: handed back on show, every press passes
+assert(h.opts.busy() == true)
+window:Show(); assert(h.leaves == 1)
+UI:ApplyWorkspaceMode("binder"); assert(h.leaves == 1 and h.enters == 0, 'only on a change')
+UI:ApplyWorkspaceMode("panel"); assert(h.enters == 1 and not h.opts.busy())
+assert(h.opts.footer()[1] == window)
+PlayerSpellsFrame = frame(UIParent)
+assert(h.opts.busy() == true, 'the spellbook shown: the game has the pad')
+P.Sync(); assert(h.leaves == 2)
+PlayerSpellsFrame.shown = false; P.Sync(); assert(h.enters == 2)
+window:Hide(); window:Show(); assert(h.leaves == 2 and h.enters == 2, 'Panel mode on show: nothing to hand back')
+UI:ApplyWorkspaceMode("binder"); assert(h.leaves == 3)
+window:Hide(); window.shown = true
 
 -- L1 / R1: only the binder tabs on screen (Character hidden here)
 assert(table.concat(P.Binders(), ",") == "general,class")
@@ -112,15 +133,22 @@ P.Tabs(1); assert(binder == "class")
 P.Tabs(1); assert(binder == "general", 'wraps past the hidden tab')
 
 -- L2 / R2: the binder's cards in order; none with a popup or a single card
-assert(P.HasGroups(nil) and not P.HasGroups({}))
+UI.selectedBinderKey = nil
+assert(P.HasGroups(nil) and not P.HasGroups({}) and ensured == 2, 'HasGroups reads only')
 assert(P.Groups(1) == true and selected == "c2")
 P.Groups(-1); P.Groups(-1); assert(selected == "c3")
 assert(P.Groups(1, {}) == false and selected == "c3")
-binder = "class"; assert(P.Groups(1) == false and not P.HasGroups()); binder = "general"
+binder = "class"; assert(P.Groups(1) == false and not P.HasGroups()); binder = "general"; UI.selectedBinderKey = "general"
 
 -- Cards and tiles get their hooks; X only in Panel mode
 local view = UI:CreateWorkspaceCard("c1")
 local tile = UI:CreateWorkspaceTile(view, 1)
+local item = UI:CreateWorkspaceTile(view, 2); item.entry = { kind = "item" }
+UI:RefreshWorkspace()
+assert(item.padY == nil and item.padTip, 'Y only on spell and macro tiles')
+UI.selectedCardID = "c1"
+assert(h.opts.first() == tile, 'first: the selected card first tile')
+tile.shown = false; assert(h.opts.first() == UI.generalBinder, 'else the binder tab'); tile.shown = true
 assert(view.resizeGrip.padSkip and type(view.padSwitch) == "function" and type(view.tab.padY) == "function")
 assert(tile.padY and tile.padTip and tile.padX == nil)
 tile.padY(tile); assert(tile.clicks[1] == "RightButton", 'Y: the right click')
@@ -130,7 +158,8 @@ view.padSwitch(); assert(view.enable.clicks[1] == "LeftButton", 'R3: the card on
 view.padY(); assert(UI.menuFor[1] == view.tab and UI.menuFor[2] == view.card, 'Y: the card menu')
 view.columns.padY(); assert(view.columns.clicks[1] == "RightButton")
 UI:ApplyWorkspaceMode("panel")
-assert(tile.padX and h.refreshed == 1 and UI.statusText.alpha == 1)
+local r = h.refreshed
+UI:ApplyWorkspaceMode("panel"); assert(tile.padX and h.refreshed == r + 1 and UI.statusText.alpha == 1)
 tile.padX(tile); assert(UI.bound[1] == view.card and UI.bound[2] == tile.entry)
 UI:ApplyWorkspaceMode("binder"); assert(tile.padX == nil)
 

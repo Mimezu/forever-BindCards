@@ -1,6 +1,6 @@
 # 0.4.50
 
-- Pad navigation in every BindCards window, the same as in the other Mimezu addons (`MimezuPad`, docs/PAD.md): D-pad moves, A picks, B goes back, L1 / R1 binder tabs, L2 / R2 cards, X Bind (Panel), Y the tile or card menu, R3 a card on/off. Out of combat only; the bind capture, Quick Bind and hover binding are unchanged.
+- Pad navigation in the Panel-mode window and the binding-set dialogs, the same as in the other Mimezu addons (`MimezuPad`, docs/PAD.md): D-pad moves, A picks, B goes back, L1 / R1 binder tabs, L2 / R2 cards, X Bind, Y the tile or card menu, R3 a card on/off. Binder mode and an open spellbook leave the pad to the game. Out of combat only; the bind capture, Quick Bind and hover binding are unchanged.
 
 # 0.4.49
 
