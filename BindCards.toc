@@ -2,7 +2,7 @@
 ## Title: BindCards
 ## Notes: Visual conditional keymapping without action bars.
 ## Author: Mimezu
-## Version: 0.4.49
+## Version: 0.4.50
 ## X-BindCards-Client: Forever
 ## SavedVariables: BindCardsDB, BindCardsDBBackup, BindCardsGamepadStorage
 ## LoadSavedVariablesFirst: 1
@@ -22,3 +22,4 @@ LegacySkin.lua
 RetroSkin.lua
 UI.lua
 Access.lua
+PadNav.lua

@@ -3127,6 +3127,9 @@ FlattenCards = function(cards, includeHomeParent)
     return result
 end
 
+-- For PadNav.lua: the pad steps the cards in this order and shows tile tooltips.
+UI.FlattenCards, UI.TooltipEntry = FlattenCards, TooltipEntry
+
 function UI:RefreshNavigator()
     local _, binderKey, model = self:EnsureBinderSelection()
     local panelMode = BindCardsDB and BindCardsDB.settings and BindCardsDB.settings.workspaceMode == "panel"
