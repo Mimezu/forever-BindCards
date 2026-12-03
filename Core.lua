@@ -2699,7 +2699,6 @@ eventFrame:SetScript("OnEvent", function(frame, event, ...)
         BindCards:InitializeDatabase()
         BindCards:EnsureDefaultProfile()
         BindCards:InstallHouseEditorBindingHook()
-        BindCards:Fire("READY")
     elseif event == "PLAYER_LOGIN" then
         -- Class/spec APIs may be unavailable at ADDON_LOADED.
         BindCards:InstallHouseEditorBindingHook()
@@ -2741,7 +2740,6 @@ eventFrame:SetScript("OnEvent", function(frame, event, ...)
         BindCards:RefreshSpecGroup()
         BindCards:RequestRecompile(event)
     end
-    BindCards:Fire("GAME_EVENT", event, ...)
 end)
 
 SLASH_BINDCARDS1 = "/bindcards"
