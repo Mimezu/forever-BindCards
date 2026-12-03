@@ -176,15 +176,6 @@ function BindCards:RegisterCallback(event, func, owner)
     return true
 end
 
-function BindCards:UnregisterCallbacks(owner)
-    for event, entries in pairs(self.callbacks) do
-        for index = #entries, 1, -1 do
-            if entries[index].owner == owner then table.remove(entries, index) end
-        end
-        if #entries == 0 then self.callbacks[event] = nil end
-    end
-end
-
 function BindCards:Fire(event, ...)
     local entries = self.callbacks[event]
     if not entries then return end
@@ -302,34 +293,6 @@ end
 function BindCards:GetSelectedProfile()
     return self:GetActiveProfile()
 end
-
-function BindCards:GetActiveProfileName()
-    local profile = self:GetActiveProfile()
-    return profile and profile.name
-end
-
-function BindCards:GetProfileNames()
-    local names = {}
-    for _, profile in pairs(self:GetProfiles() or {}) do names[#names + 1] = profile.name end
-    table.sort(names, function(left, right) return left:lower() < right:lower() end)
-    return names
-end
-
-function BindCards:SetProfile(nameOrId)
-    if self.db.profiles[nameOrId] then return self:SelectProfile(nameOrId) end
-    local wanted = trim(nameOrId):lower()
-    if wanted == "" then return false, "Enter a profile name." end
-    local focused = self.db.profiles[self.db.selectedProfileId]
-    local wantedBinder = focused and focused.binderId or self.GENERAL_BINDER_ID
-    for id, profile in pairs(self.db.profiles) do
-        if profile.binderId == wantedBinder and profile.name:lower() == wanted then
-            return self:SelectProfile(id)
-        end
-    end
-    return self:CreateProfile(nameOrId, nil, wantedBinder)
-end
-
-function BindCards:CreateOrSwitchProfile(name) return self:SetProfile(name) end
 
 function BindCards:RenameProfile(profileId, name)
     local profile = self:GetProfile(profileId)
@@ -1425,14 +1388,6 @@ function BindCards:GetCursorPayload()
     return nil, "Pick up a spell, item, toy, mount, or macro first."
 end
 
-function BindCards:AddCursorToCard(cardId, profileId)
-    local payload, message = self:GetCursorPayload()
-    if not payload then return nil, message end
-    local tile, createMessage = self:CreateTile(cardId, payload, profileId)
-    if tile and ClearCursor then ClearCursor() end
-    return tile, createMessage
-end
-
 local macroIconCache = setmetatable({}, { __mode = "k" })
 
 local function readableMacroValue(value)
@@ -2362,12 +2317,6 @@ function BindCards:EnsureProfileTemplates(profileId)
     return profile
 end
 
-function BindCards:EnsureAllProfileTemplates()
-    if not self.db or not self.db.profiles then return false end
-    for profileId in pairs(self.db.profiles) do self:EnsureProfileTemplates(profileId) end
-    return true
-end
-
 function BindCards:RepairProfileTemplatesAfterLogin()
     if not self.db or not self.db.profiles then return false end
     self:RefreshClassCatalog()
@@ -2684,20 +2633,6 @@ function BindCards:CopyCharacterSetFrom(sourceProfileId)
     return target
 end
 
-function BindCards:SetUISettings(uiScale, iconSize, workspaceMode)
-    if uiScale ~= nil then
-        self.db.settings.uiScale = math.max(0.65, math.min(1.4, numberOr(uiScale, self.db.settings.uiScale)))
-    end
-    if iconSize ~= nil then
-        self.db.settings.iconSize = math.max(24, math.min(48, numberOr(iconSize, self.db.settings.iconSize)))
-    end
-    if workspaceMode ~= nil then
-        self.db.settings.workspaceMode = workspaceMode == "panel" and "panel" or "binder"
-    end
-    self:Fire("SETTINGS_CHANGED", self.db.settings)
-    return self.db.settings
-end
-
 function BindCards:SetUITheme(theme)
     self.db.settings.theme = self.VALID_UI_THEMES[theme] and theme or "eui"
     self:Fire("SETTINGS_CHANGED", self.db.settings)
@@ -2710,34 +2645,6 @@ function BindCards:AddEntry(cardId, payload, profileId)
     return self:CreateTile(cardId, self:NormalizeTilePayload(payload), profileId)
 end
 function BindCards:DeleteEntry(_, tileId, profileId) return self:DeleteTile(tileId, profileId) end
-function BindCards:MoveEntry(_, tileId, cardId, index, profileId)
-    return self:MoveTile(tileId, cardId, index, profileId)
-end
-function BindCards:CopyEntry(_, tileId, cardId, index, profileId)
-    local profile, tile = self:FindTileOwner(tileId, profileId)
-    if not tile then return nil, "Tile not found." end
-    local targetProfile, target = self:FindCardOwner(cardId, profileId)
-    if not target then return nil, "Target card not found." end
-    if targetProfile ~= profile then return nil, "Abilities cannot copy between binding sets." end
-    if #target.tiles >= 192 then return nil, "The target card is full." end
-    if self:CountTiles(profile) >= self.MAX_TILES then return nil, "Profile tile limit reached." end
-    index = math.max(1, math.min(target.capacity or 192,
-        math.floor(tonumber(index) or 1)))
-    local columns = target.columns or 6
-    local x, y = (index - 1) % columns + 1, math.floor((index - 1) / columns) + 1
-    for _, existing in ipairs(target.tiles) do
-        local ex, ey = tileGridPosition(existing, target)
-        if ex == x and ey == y then return nil, "That grid cell is occupied." end
-    end
-    local duplicate = copy(tile)
-    duplicate.id, duplicate.bindings = self:NewID("tile"), {}
-    duplicate.gridX, duplicate.gridY = x, y
-    duplicate.order = (y - 1) * self.MAX_COLUMNS + x
-    target.tiles[#target.tiles + 1] = duplicate
-    self:TouchProfile(profile)
-    return duplicate
-end
-function BindCards:UpdateEntry(_, tileId, values, profileId) return self:UpdateTile(tileId, values, profileId) end
 function BindCards:SetEntryBinding(_, tileId, key, profileId)
     if key == nil then return self:ClearTileBindings(tileId, profileId) end
     return self:SetTileBinding(tileId, key, true, profileId)

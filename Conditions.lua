@@ -223,13 +223,6 @@ local function NormalizedConditionMatches(condition, context)
     return true
 end
 
-function BindCards:GetConditionSpecificity(condition)
-    local valid
-    condition, valid = self:NormalizeCondition(condition, false)
-    if not valid then return 0 end
-    return ConditionSpecificity(condition)
-end
-
 function BindCards:ConditionMatches(condition, context)
     local valid
     condition, valid = self:NormalizeCondition(condition, false)
