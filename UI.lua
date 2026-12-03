@@ -2823,7 +2823,8 @@ function UI:SetQuickBind(enabled)
         self.hoveredTile, self.keyboardTile = nil, nil
         if wasQuick then self:SetStatus("Quick Bind ended.", "info") end
     end
-    self:RefreshGrid()
+    -- Callers that only make sure Quick Bind is off (prompts, capture) need no rebuild.
+    if wasQuick ~= self.quickBind then self:RefreshGrid() end
 end
 
 function UI:EndTransientInteraction(reason)
@@ -4348,7 +4349,7 @@ function UI:CreateWorkspaceTile(view, index)
                 UI:ShowMacroDialog(self.card, self.entry, nil, self)
             elseif mode == "panel" then
                 UI:ShowEntryActions(self.card, self.entry, true)
-                UI:RefreshNavigator(); UI:RefreshConditions(self.card); UI:RefreshWorkspace()
+                UI:RefreshNavigator(); UI:RefreshConditions(self.card)
             else
                 UI:BeginBindCapture(self.card, self.entry)
             end
@@ -6877,7 +6878,7 @@ function UI:ToggleHeaderMenu(owner, display)
     local function ToggleSetting(key, label, refresh, after)
         AddRow((settings[key] ~= false and "[x] " or "[ ] ") .. label, function()
             settings[key] = settings[key] == false
-            if refresh then UI:RefreshGrid(); UI:RefreshWorkspace() end
+            if refresh then UI:RefreshGrid() end -- it rebuilds the workspace too
             if after then Call(after) end
         end)
     end

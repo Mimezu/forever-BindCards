@@ -53,7 +53,7 @@ open()
 assert(#UI.headerMenu.rows == 7)
 assert(UI.headerMenu.rows[2].text == '[x] Show ability names')
 click(2)
-assert(BindCardsDB.settings.showAbilityNames == false and UI.refreshed == 2)
+assert(BindCardsDB.settings.showAbilityNames == false and UI.refreshed == 1) -- RefreshGrid rebuilds the workspace
 open()
 assert(UI.headerMenu.rows[2].text == '[ ] Show ability names')
 click(2)
