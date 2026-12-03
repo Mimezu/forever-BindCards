@@ -18,11 +18,12 @@ end
 local function Plate(frame, atlas, borderOnly)
     local art = { pieces = {} }
     function art:Update()
-        local info = C_Texture.GetAtlasInfo(atlas)
-        if not info then return end
+        -- Paints call this on every hover and press: size check first.
         local w,h = frame:GetSize()
         if w <= 0 or h <= 0 then return end
         if self.w == w and self.h == h then return end
+        local info = C_Texture.GetAtlasInfo(atlas)
+        if not info then return end
         self.w,self.h = w,h
         local x,y = math.min(5,w/2,info.width/2),math.min(5,h/2,info.height/2)
         local iw,ih = info.width,info.height
@@ -88,7 +89,7 @@ local function Border(frame, cover)
         self.pieces[#self.pieces+1]=t
         return t
     end
-    local layout = NineSliceUtil.GetLayout(cover and "ButtonFrameTemplateNoPortrait" or "InsetFrameTemplate")
+    local layout = NineSliceUtil.GetLayout("InsetFrameTemplate")
     -- NineSliceUtil anchors corner pieces to its container. A temporary
     -- layout copies Blizzard's art but anchors corners to the actual owner.
     local copy = {}
