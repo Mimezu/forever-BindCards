@@ -1,3 +1,14 @@
+# 0.4.51
+
+- Mouseover keys leave neutral NPCs alone; the key keeps its normal binding.
+- A rebind queued just before combat is no longer lost when you change zone in combat.
+- No blocked-action errors from BindCards' windows when you press keys in combat.
+- Setting the window key clears every old key, not only the first.
+- `/bc hover` no longer errors over the target's auras.
+- Binder/Panel and Bar buttons keep their highlight after you hover them.
+- Panel-mode image backgrounds keep their shape when you resize the window.
+- Faster dialogs and tile clicks (fewer full redraws).
+
 # 0.4.50
 
 - Pad navigation in the Panel-mode window and the binding-set dialogs, the same as in the other Mimezu addons (`MimezuPad`, docs/PAD.md): D-pad moves, A picks, B goes back, L1 / R1 binder tabs, L2 / R2 cards, X Bind, Y the tile or card menu, R3 a card on/off. Binder mode and an open spellbook leave the pad to the game. Out of combat only; the bind capture, Quick Bind and hover binding are unchanged.
