@@ -1,5 +1,11 @@
 -- lua5.1 tests/RetroSkin.lua [addon root]. Real facade + skins, mocked API.
-local root = (... or ".") .. "/"
+-- Runs from the addon folder or, like the other suites, from the game folder.
+local root = ...
+if not root then
+    local here = io.open("EUIFacade.lua")
+    if here then here:close(); root = "." else root = "Interface/AddOns/BindCards" end
+end
+root = root .. "/"
 local M = {}; M.__index = M
 local function Object(kind, parent)
     return setmetatable({ kind = kind, parent = parent, regions = {}, points = {}, hooks = {},

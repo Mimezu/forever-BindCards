@@ -33,7 +33,7 @@ Saved in `BindCardsDB` (profiles), `BindCardsDBBackup` and `BindCardsGamepadStor
 
 ## Tests
 
-From the game folder: `lua5.1 Interface/AddOns/BindCards/tests/<Suite>.lua` (RetroSkin.lua: from this folder).
+From the game folder: `lua5.1 Interface/AddOns/BindCards/tests/<Suite>.lua`.
 
 ## More
 
