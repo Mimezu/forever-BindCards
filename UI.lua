@@ -4245,6 +4245,16 @@ function UI:UpdateWorkspaceWheel()
     pcall(scroll.EnableMouseWheel, scroll, panel or range > 0.5)
 end
 
+-- The selected mode's button stays highlighted (Button's OnLeave restores
+-- the default skin, so it is re-applied there too).
+function UI:SkinModeButtons()
+    if not self.binderMode then return end
+    local mode = BindCardsDB and BindCardsDB.settings and BindCardsDB.settings.workspaceMode
+    mode = mode == "panel" and "panel" or "binder"
+    Skin(self.binderMode, mode == "binder" and C.blueSoft or C.raised, mode == "binder" and C.blue or C.faint)
+    Skin(self.panelMode, mode == "panel" and C.blueSoft or C.raised, mode == "panel" and C.blue or C.faint)
+end
+
 function UI:ApplyWorkspaceMode(mode, preserveSize)
     mode = mode == "panel" and "panel" or "binder"
     if mode ~= "panel" and self.entryPanel then
@@ -4301,10 +4311,7 @@ function UI:ApplyWorkspaceMode(mode, preserveSize)
         self.centerPanel:SetPoint("TOPLEFT", 0, -55)
         self.centerPanel:SetPoint("BOTTOMRIGHT", 0, 0)
     end
-    if self.binderMode then
-        Skin(self.binderMode, mode == "binder" and C.blueSoft or C.raised, mode == "binder" and C.blue or C.faint)
-        Skin(self.panelMode, mode == "panel" and C.blueSoft or C.raised, mode == "panel" and C.blue or C.faint)
-    end
+    self:SkinModeButtons()
     self:ApplySafeWindowBounds(false)
     self:Refresh()
 end
@@ -6714,6 +6721,8 @@ function UI:CreateCapture(parent)
         local button = Button(c, "Bar " .. page, 78, 24)
         button:SetPoint("TOPLEFT", 160 + (page - 1) * 86, -125)
         button:SetScript("OnClick", function() c:SelectGamepadPage(selectedPage) end)
+        -- Button's OnLeave restores the default skin; keep the selected bar's.
+        button:HookScript("OnLeave", function() if c.gamepadPage then c:SelectGamepadPage(c.gamepadPage) end end)
         c.pageButtons[page] = button
     end
     if c.EnableGamePadButton then
@@ -7125,6 +7134,8 @@ function UI:Build()
     self.binderMode:SetScript("OnClick", function() UI:ApplyWorkspaceMode("binder") end)
     self.panelMode = Button(header, "Panel", 44, 22); self.panelMode:SetPoint("LEFT", self.binderMode, "RIGHT", 3, 0)
     self.panelMode:SetScript("OnClick", function() UI:ApplyWorkspaceMode("panel") end)
+    self.binderMode:HookScript("OnLeave", function() UI:SkinModeButtons() end)
+    self.panelMode:HookScript("OnLeave", function() UI:SkinModeButtons() end)
 
     local nav = CreateFrame("Frame", nil, f, "BackdropTemplate")
     nav:SetPoint("TOPLEFT", 10, -61); nav:SetPoint("BOTTOMLEFT", 10, 35); nav:SetWidth(178)
