@@ -2879,9 +2879,8 @@ function UI:EndTransientInteraction(reason)
 end
 
 function UI:GuardKeyboardFocus()
-    -- Keyboard enablement becomes protected when a secure ability tile is in
-    -- the ancestry.  The guard is only cleanup for editing state, so it must
-    -- never touch those frames after combat lockdown begins.
+    -- Cleanup for editing state only. Keyboard propagation is protected in
+    -- combat, so it never touches these frames after lockdown begins.
     if InCombat() then return end
     if not self.frame or not self.frame:IsShown() then return end
     local chatActive = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
@@ -6964,7 +6963,7 @@ end
 
 function UI:Build()
     if self.frame then return end
-    -- Initial construction configures keyboard handlers and secure ancestry.
+    -- Initial construction configures keyboard handlers (protected in combat).
     -- pcall does not prevent Blizzard from reporting blocked protected calls.
     if InCombat() then
         Call("Notify", "Open BindCards after combat to initialize the editor.")

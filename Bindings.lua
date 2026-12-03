@@ -3,9 +3,10 @@ local _, BindCards = ...
 local bindingOwner = CreateFrame("Frame", "BindCardsBindingOwner", UIParent)
 BindCards.bindingOwner = bindingOwner
 
--- The Forever beta ships RestrictedExecution.lua without its native compiler.
--- Do not enter that runtime (even through pcall): Blizzard reports the error
--- before Execute returns. Secure action buttons themselves still work.
+-- Early Forever beta builds shipped RestrictedExecution.lua without its native
+-- compiler; entering it there (even through pcall) reported an error. Only the
+-- fallback form manager below needs it, and only on clients without native
+-- attribute drivers. Live clients use those drivers (and HoverCast's header).
 local hasRestrictedCompiler = type(loadstring_untainted) == "function"
 
 local FORM_STATE_SNIPPET = [[
