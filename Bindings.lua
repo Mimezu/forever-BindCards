@@ -1198,7 +1198,11 @@ function BindCards:RequestRecompile(reason, immediate)
         if self.recompileTimer and self.recompileTimer.Cancel then self.recompileTimer:Cancel() end
         self.recompileTimer, self.recompileTimerFallback, self.recompileFallbackToken = nil, nil, nil
         self.recompileQueued = nil
-        self.bindingsPending = KeepStrongReason(self.bindingsPending, reason or true)
+        -- A reason still waiting for the cancelled timer is kept: an ambient
+        -- one arriving in combat must not replace it.
+        self.bindingsPending = KeepStrongReason(KeepStrongReason(self.bindingsPending, self.recompileReason),
+            reason or true)
+        self.recompileReason = nil
         self:Fire("BINDINGS_QUEUED", reason)
         return
     end

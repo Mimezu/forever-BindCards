@@ -173,5 +173,16 @@ combat = true; RealRequestRecompile(addon, "slash"); RealRequestRecompile(addon,
 clears = 0
 addon:ApplyPendingBindings()
 assert(clears > 0, "queued rebind survives a later ambient reason")
+local realAfter, held = C_Timer.After, nil
+C_Timer.After = function(_, fn) held = fn end
+RealRequestRecompile(addon, "external-binding-change") -- still on its timer when combat starts
+C_Timer.After = realAfter
+combat = true; RealRequestRecompile(addon, "ZONE_CHANGED"); combat = false
+clears = 0
+addon:ApplyPendingBindings()
+assert(clears > 0, "a rebind waiting on its timer survives an ambient reason in combat")
+clears = 0
+if held then held() end
+assert(clears == 0, "the cancelled timer does nothing later")
 ClearOverrideBindings = countedClear
 print("PASS: native form drivers switch actions in combat, both key edges, exact ranks, macro payloads, targets, inactive keys, rollback, removal and unchanged-recompile skipping")
