@@ -94,6 +94,9 @@ assert(BindCards:GetWindowKeyText() == 'Ctrl-B')
 assert(BindCards:SetWindowKey('F'))
 assert(bindings['CTRL-B'] == nil and bindings.F == 'BINDCARDS_TOGGLE', 'old key released')
 assert(notes[#notes] == 'F is also on Fireball; the card wins.')
+bindings['SHIFT-F9'] = 'BINDCARDS_TOGGLE' -- a second key, set in Blizzard's Key Bindings
+assert(BindCards:SetWindowKey('F'))
+assert(bindings['SHIFT-F9'] == nil and bindings.F == 'BINDCARDS_TOGGLE', 'every old key released')
 combat = true
 assert(BindCards:SetWindowKey('G') == nil and bindings.G == nil)
 assert(BindCards:StartWindowKeyCapture() == false)

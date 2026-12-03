@@ -31,7 +31,10 @@ function BindCards:SetWindowKey(key)
         self:Notify("Keys can't change in combat.")
         return nil, "combat"
     end
-    for _, old in ipairs({ GetBindingKey and GetBindingKey(ACTION) }) do SetBinding(old) end
+    -- Every key on the action ("a and f()" would keep only the first).
+    if GetBindingKey then
+        for _, old in ipairs({ GetBindingKey(ACTION) }) do SetBinding(old) end
+    end
     if key then
         local previous = GetBindingAction and GetBindingAction(key) or ""
         SetBinding(key, ACTION)
