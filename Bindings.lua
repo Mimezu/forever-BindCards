@@ -2,8 +2,6 @@ local _, BindCards = ...
 
 local bindingOwner = CreateFrame("Frame", "BindCardsBindingOwner", UIParent)
 BindCards.bindingOwner = bindingOwner
-BindCards.secureButtons = BindCards.secureButtons or {}
-BindCards.secureButtonTokens = BindCards.secureButtonTokens or {}
 
 -- The Forever beta ships RestrictedExecution.lua without its native compiler.
 -- Do not enter that runtime (even through pcall): Blizzard reports the error
@@ -509,39 +507,12 @@ function BindCards:RequestBindingConflictRefresh()
     end
 end
 
-function BindCards:GetSecureButton(tile)
-    local button = self.secureButtons[tile.id]
-    if button then return button, self.secureButtonTokens[tile.id] end
-    if InCombatLockdown() then return nil end
-    local poolIndex = (self.activeButtonCount or 0) + 1
-    if poolIndex > self.MAX_TILES then return nil end
-    self.activeButtonCount = poolIndex
-    button = self.bindingProxy
-    if not button then
-        button = CreateBindingProxy(1)
-        self.bindingProxy = button
-        self.bindingProxySlots = self.bindingProxySlots or {}
-        self.bindingProxySlots[1] = button
-    end
-    local token = SecureToken(tile)
-    if not token then return nil end
-    self.secureButtons[tile.id] = button
-    self.secureButtonTokens[tile.id] = token
-    return button, token
-end
-
-function BindCards:ConfigureSecureButton(tile, targetButton, prepared)
-    local button, token
-    if targetButton then
-        button = targetButton
-        prepared = prepared or PrepareSecureSpec(tile)
-        token = prepared and prepared.token
-    else
-        button, token = self:GetSecureButton(tile)
-        prepared = PrepareSecureSpec(tile)
-    end
+-- Writes a tile's action onto the binding proxy (staging or live) under its token.
+function BindCards:ConfigureSecureButton(tile, button, prepared)
+    prepared = prepared or PrepareSecureSpec(tile)
+    local token = prepared and prepared.token
     if not button or InCombatLockdown() then return nil end
-    if not prepared or prepared.token ~= token then return nil end
+    if not token then return nil end
     ClearSecureToken(button, token)
     button:SetAttribute("*pressAndHoldAction-" .. token, false)
     local useKeyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
@@ -888,7 +859,6 @@ function BindCards:ApplyBindings(reason)
         type(UnregisterAttributeDriver) == "function"
     local settings = self.db.settings or {}
     local preparedByTile, preparedByToken, winnerTargets, preparedFormRoutes = {}, {}, {}, {}
-    local winnerCount = 0
 
     local function PrepareTile(tile)
         if not tile then return nil end
@@ -899,7 +869,6 @@ function BindCards:ApplyBindings(reason)
             if not ok or not prepared then return nil end
             preparedByTile[tile.id] = prepared
             preparedByToken[prepared.token] = prepared
-            winnerCount = winnerCount + 1
         end
         return prepared
     end
@@ -1047,7 +1016,7 @@ function BindCards:ApplyBindings(reason)
         return false, 0, 1
     end
 
-    local newPlan, secureButtons, secureTokens, bindingActions = {}, {}, {}, {}
+    local newPlan, bindingActions = {}, {}
     for key, prepared in pairs(winnerTargets) do
         if not preparedFormRoutes[key] and prepared.kind == "spell" and
             not prepared.exactSpell then
@@ -1058,8 +1027,6 @@ function BindCards:ApplyBindings(reason)
                 key = key, kind = "click", buttonName = activeProxy:GetName(), token = prepared.token,
             }
             bindingActions[key] = "CLICK " .. activeProxy:GetName() .. ":" .. prepared.token
-            secureButtons[prepared.tileId] = activeProxy
-            secureTokens[prepared.tileId] = prepared.token
         end
     end
     local formPlan = { driver = formDriver, states = formStates or { "base" }, keys = {}, routes = {}, blockInactive = {},
@@ -1080,8 +1047,6 @@ function BindCards:ApplyBindings(reason)
                 else
                     action = { kind = "click", value = prepared.token }
                     formBindingActions[key]["CLICK " .. activeProxy:GetName() .. ":" .. prepared.token] = true
-                    secureButtons[prepared.tileId] = activeProxy
-                    secureTokens[prepared.tileId] = prepared.token
                 end
                 formPlan.routes[key][state] = action
             end
@@ -1160,9 +1125,6 @@ function BindCards:ApplyBindings(reason)
     -- Publish only after secure installation and migration both succeed.
     self.bindingsPending = nil
     self.bindingProxy = activeProxy
-    self.secureButtons = secureButtons
-    self.secureButtonTokens = secureTokens
-    self.activeButtonCount = winnerCount
     self.lastAppliedOverridePlan = newPlan
     self.lastAppliedFormBindingPlan = CopyFormBindingPlan(formPlan)
     self.lastAppliedBindingActions = bindingActions
