@@ -170,6 +170,30 @@ function BindCards:GetMinimapButton() return button end
 
 -- Settings > AddOns page ---------------------------------------------------
 
+-- Blizzard marks some buttons as not clickable through scripted input.
+local function Delegable(target)
+    if type(target) ~= "table" or type(target.IsForbidden) ~= "function" then return false end
+    local ok, forbidden = pcall(target.IsForbidden, target)
+    if not ok or forbidden or not target:IsObjectType("Button") then return false end
+    local aspect = Enum and Enum.ForbiddenAspect and Enum.ForbiddenAspect.ScriptedInput
+    if aspect and type(target.HasAccessConstraints) == "function" and type(target.HasAnyForbiddenAspects) == "function" then
+        local okAccess, constrained = pcall(target.HasAccessConstraints, target)
+        local okScript, scripted = pcall(target.HasAnyForbiddenAspects, target, aspect)
+        if not okAccess or not okScript then return false end
+        if issecretvalue and (issecretvalue(constrained) or issecretvalue(scripted)) then return false end
+        return constrained == false and scripted == false
+    end
+    return true
+end
+
+local function SettingsCloseButton()
+    local panel = SettingsPanel
+    if not panel then return end
+    for _, target in ipairs({ panel.CloseButton, panel.ClosePanelButton }) do
+        if Delegable(target) and target:IsVisible() then return target end
+    end
+end
+
 local function RegisterSettingsPage()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
     local panel = CreateFrame("Frame")
@@ -178,14 +202,22 @@ local function RegisterSettingsPage()
     heading:SetPoint("TOPLEFT", 16, -16)
     heading:SetText(TITLE)
 
-    local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    -- Open hands its hardware click to Settings' own close button, then shows
+    -- the window. Closing Settings from addon code (HideUIPanel) would leave
+    -- Blizzard's gamepad focus state tainted (Forever Windows 1.3.2).
+    local open = CreateFrame("Button", nil, panel, "InsecureActionButtonTemplate,UIPanelButtonTemplate")
     open:SetSize(120, 26)
     open:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -14)
     open:SetText("Open")
-    open:SetScript("OnClick", function()
-        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-        BindCards:ShowUI()
+    open:RegisterForClicks("LeftButtonUp")
+    open:SetAttribute("useOnKeyDown", false)
+    open:SetScript("PreClick", function()
+        if InCombat() then return end
+        local close = SettingsCloseButton()
+        open:SetAttribute("type", close and "click" or nil)
+        open:SetAttribute("clickbutton", close)
     end)
+    open:SetScript("PostClick", function() BindCards:ShowUI() end)
     local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("LEFT", open, "RIGHT", 10, 0)
     hint:SetText("/bc")

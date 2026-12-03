@@ -20,6 +20,7 @@ local function frame(name)
     function f:EnableKeyboard(v) self.keyboard = v end
     function f:SetPropagateKeyboardInput(v) self.propagate = v end
     function f:GetWidth() return 140 end
+    function f:SetAttribute(k, v) rawset(self, 'attrs', rawget(self, 'attrs') or {}); self.attrs[k] = v end
     function f:GetCenter() return 500, 400 end
     function f:GetEffectiveScale() return 1 end
     if name then _G[name] = f end
@@ -60,7 +61,12 @@ Settings = {
     RegisterAddOnCategory = function(category) registered[#registered + 1] = category end,
 }
 SettingsPanel = frame()
-HideUIPanel = function(f) f:Hide() end
+SettingsPanel.CloseButton = frame()
+SettingsPanel.CloseButton.IsVisible = function() return true end
+SettingsPanel.CloseButton.IsForbidden = function() return false end
+SettingsPanel.CloseButton.IsObjectType = function(_, kind) return kind == 'Button' end
+SettingsPanel.CloseButton:SetScript('OnClick', function() SettingsPanel:Hide() end)
+HideUIPanel = function() error('addon code must not call HideUIPanel') end
 
 local notes = {}
 BindCardsDB = { settings = { minimapIcon = true, minimapAngle = 200 } }
@@ -149,7 +155,13 @@ end
 assert(check.checked == false and keyButton.text == 'Ctrl-SHIFT-K')
 check.checked = true; check.scripts.OnClick(check)
 assert(button:IsShown() and BindCardsDB.settings.minimapIcon == true)
-SettingsPanel:Show(); open.scripts.OnClick(open)
+SettingsPanel:Show()
+assert(rawget(open.scripts, 'OnClick') == nil, 'Open has no click handler of its own')
+open.scripts.PreClick(open)
+assert(open.attrs.type == 'click' and open.attrs.clickbutton == SettingsPanel.CloseButton,
+    "Open hands its click to Settings' close button")
+SettingsPanel.CloseButton.scripts.OnClick(SettingsPanel.CloseButton)
+open.scripts.PostClick(open)
 assert(not SettingsPanel:IsShown() and BindCards.shown == 1)
 keyButton.scripts.OnClick(keyButton, 'LeftButton')
 assert(keyButton.text == 'Press a key' and BindCards:IsCapturingWindowKey())
