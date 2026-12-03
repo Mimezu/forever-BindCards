@@ -806,6 +806,10 @@ function S.Shell(frame, options)
             hooksecurefunc(frame, "SetWidth", function() UpdateShellCrop(frame, background) end)
             hooksecurefunc(frame, "SetHeight", function() UpdateShellCrop(frame, background) end)
         end
+        -- A shell sized by its anchors (the Panel-mode window) never calls SetSize.
+        if frame.HookScript then
+            frame:HookScript("OnSizeChanged", function() UpdateShellCrop(frame, background) end)
+        end
     end
     local overlay = Texture(frame, "BACKGROUND", 0, 0, 0, Theme().wash, -7)
     if overlay then overlay:SetAllPoints(frame); data.overlay = overlay end
