@@ -526,10 +526,16 @@ function BindCards:ApplyHoverBindings()
 end
 
 local function FrameLabel(frame)
-    local name = frame and frame.GetName and frame:GetName()
+    -- A forbidden or secret-answering frame (nameplates, auras) reads as its address.
+    local ok, name = pcall(function() return frame and frame.GetName and frame:GetName() end)
+    if ok and issecretvalue and issecretvalue(name) then ok = false end
+    if not ok then return tostring(frame) end
     if name then return name end
-    local parent = frame and frame.GetParent and frame:GetParent()
-    local key = parent and frame.GetParentKey and frame:GetParentKey()
+    local okParent, parent, key = pcall(function()
+        local p = frame and frame.GetParent and frame:GetParent()
+        return p, p and frame.GetParentKey and frame:GetParentKey()
+    end)
+    if not okParent or (issecretvalue and issecretvalue(key)) then return tostring(frame) end
     return key and (FrameLabel(parent) .. "." .. key) or tostring(frame)
 end
 
@@ -552,7 +558,8 @@ function BindCards:ReportHoverState()
     else
         local owner = focus
         while owner and not HOVER.frames[owner] do owner = owner.GetParent and owner:GetParent() or nil end
-        local motion = focus.GetPropagateMouseMotion and focus:GetPropagateMouseMotion()
+        -- Secret on some regions while BindCards is on the stack (TargetFrame.Auras).
+        local motion = ReadFlag(focus, "GetPropagateMouseMotion")
         say("Under cursor: " .. FrameLabel(focus) .. (motion and " (passes motion to parent)" or ""))
         if owner then
             local ok, unit = pcall(owner.GetAttribute, owner, "unit")

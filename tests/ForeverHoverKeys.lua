@@ -181,6 +181,14 @@ addon:ReportHoverState()
 local report = table.concat(said, '\n')
 assert(report:find('Unit frame: PlayerFrame unit=player', 1, true) and report:find('passes motion', 1, true), report)
 assert(report:find('F (friendly frames)', 1, true), report)
+-- On a region that answers with secret values (TargetFrame.Auras) it reads them as unknown.
+auras.GetPropagateMouseMotion = function() return SECRET end
+said = {}
+GetMouseFoci = function() return { auras } end
+addon:ReportHoverState()
+report = table.concat(said, '\n')
+assert(report:find('Unit frame: TargetFrame', 1, true) and not report:find('passes motion', 1, true), report)
+auras.GetPropagateMouseMotion = nil
 
 -- Friendly frame
 Enter(party)
