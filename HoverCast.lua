@@ -111,6 +111,8 @@ local ENTER_SNIPPET = [[
     local keys = stateKeys[state]
     if not keys then return end
     local kind = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; [@" .. unit .. ",help] help; none")
+    -- Neither friend nor foe (a neutral NPC): "both" means friendly or hostile.
+    if kind == "none" then return end
     local specific = (kind == "harm" and keys.harm) or (kind == "help" and keys.help) or nil
     keyButton:SetAttribute("unit", unit)
     for key, token in pairs(keys.any) do

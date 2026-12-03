@@ -25,6 +25,7 @@ function CompactUnitFrame_SetUpFrame() end
 GetCVarBool = function(name) return name == 'ActionButtonUseKeyDown' end
 
 local HOSTILE = { target = true }
+local NEUTRAL = {}
 UnitExists = function() return true end
 UnitCanAttack = function(_, unit) return HOSTILE[unit] == true end
 UnitCanAssist = function(_, unit) return not HOSTILE[unit] end
@@ -35,6 +36,7 @@ local restricted = {
     SecureCmdOptionParse = function(options)
         local unit = assert(options:match('%[@([^,]+),harm%]'))
         if HOSTILE[unit] then return 'harm' end
+        if NEUTRAL[unit] then return 'none' end
         if options:find(',help]', 1, true) then return 'help' end
         return 'none'
     end,
@@ -61,6 +63,7 @@ local function Region(name)
     function frame:SetFrameRef(label, ref) self.refs[label] = ref end
     function frame:GetFrameRef(label) return self.refs[label] end
     function frame:Execute(code) Run(code, self) end
+    function frame:RunFor(target, body) Run(body, target) end
     function frame:RegisterForClicks(...) self.clicks = { ... } end
     for _, m in ipairs({ 'SetSize', 'SetAlpha', 'EnableMouse', 'SetPoint', 'Show' }) do frame[m] = function() end end
     if name then _G[name] = frame end
@@ -231,6 +234,16 @@ Enter(raid)
 kind, spell, unit = Press(raid, 'F')
 assert(spell == 2061 and unit == 'raid1')
 Leave(raid)
+
+-- A neutral unit (neither friend nor foe) claims no keys, not even "both" ones.
+local npc = UnitButton('CompactPartyFrameMember2', 'party2')
+NEUTRAL.party2 = true
+CompactUnitFrame_SetUpFrame(npc)
+assert(addon:ApplyBindings('neutral'))
+Enter(npc)
+assert(next(npc.overrides) == nil, 'a neutral unit keeps every normal key')
+Leave(npc)
+NEUTRAL.party2 = nil
 
 -- Nameplates come through the same Blizzard setup call and are left alone: a
 -- wrap would turn their mouse on and block the camera drag that starts there.
