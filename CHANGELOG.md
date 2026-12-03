@@ -1,6 +1,7 @@
 # 0.4.51
 
 - Mouseover keys leave neutral NPCs alone; the key keeps its normal binding.
+- Mouseover keys keep working on the frame under the cursor after combat ends.
 - A rebind queued just before combat is no longer lost when you change zone in combat.
 - No blocked-action errors from BindCards' windows when you press keys in combat.
 - Setting the window key clears every old key, not only the first.

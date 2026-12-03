@@ -243,6 +243,15 @@ kind, spell, unit = Press(raid, 'F')
 assert(spell == 2061 and unit == 'raid1')
 Leave(raid)
 
+-- A re-apply (combat end, a zone change) while hovering keeps the hovered
+-- frame's keys, and they follow the new tables.
+Enter(party)
+assert(addon:ApplyBindings('combat-ended'))
+kind, spell, unit = Press(party, 'F')
+assert(spell == 2061 and unit == 'party1', 'the hovered frame keeps its keys through a re-apply')
+Leave(party)
+assert(next(party.overrides) == nil, 'and leaving still releases them')
+
 -- A neutral unit (neither friend nor foe) claims no keys, not even "both" ones.
 local npc = UnitButton('CompactPartyFrameMember2', 'party2')
 NEUTRAL.party2 = true

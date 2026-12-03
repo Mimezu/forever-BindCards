@@ -449,7 +449,11 @@ local function InstallSecurePlan(plan)
         local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
         button:RegisterForClicks(keyDown and "AnyDown" or "AnyUp")
         button:SetAttribute("useOnKeyDown", keyDown == true)
+        -- The frame under the cursor keeps its keys: it claims them again
+        -- from the new tables at the end (hovered is set only between its
+        -- enter and leave, so the cursor is still on it).
         local lines = {
+            "local wasHovered = hovered",
             "if hovered then hovered:ClearBindings() hovered = nil end",
             "stateKeys, stateClicks, clickNames = newtable(), newtable(), newtable()",
             "formClicks = " .. tostring(plan and plan.hasFormClicks == true),
@@ -476,6 +480,7 @@ local function InstallSecurePlan(plan)
                 lines[#lines + 1] = "end"
             end
         end
+        lines[#lines + 1] = 'if wasHovered then self:RunFor(wasHovered, self:GetAttribute("bc-enter")) end'
         header:Execute(table.concat(lines, "\n"))
         -- Follow the same form state as normal form keys.
         local driver = secure and plan.driver or nil
