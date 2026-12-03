@@ -59,6 +59,13 @@ local function InCombat()
     return InCombatLockdown and InCombatLockdown()
 end
 
+-- Keyboard propagation is protected in combat (blocked even through pcall),
+-- and a blocked call changes nothing, so it is skipped there.
+local function SetKeyPropagation(frame, propagate)
+    if not frame or not frame.SetPropagateKeyboardInput or InCombat() then return end
+    pcall(frame.SetPropagateKeyboardInput, frame, propagate)
+end
+
 local function PlayerClassColor()
     local classFile = UnitClass and select(2, UnitClass("player"))
     if issecretvalue and issecretvalue(classFile) then classFile = nil end
@@ -238,10 +245,10 @@ function UI:StyleEditableText(edit)
         edit:HookScript("OnEditFocusGained", function(self)
             UI:StyleEditableText(self)
             -- Consume modified shortcuts so Ctrl+C/Ctrl+V do not reach gameplay bindings.
-            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
+            SetKeyPropagation(self, false)
         end)
         edit:HookScript("OnEditFocusLost", function(self)
-            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(true) end
+            SetKeyPropagation(self, true)
         end)
     end
 end
@@ -2516,16 +2523,14 @@ function UI:ShowPrompt(title, message, acceptText, callback, editConfig)
         end)
     end
     m:EnableKeyboard(true)
-    m:SetPropagateKeyboardInput(true)
+    SetKeyPropagation(m, true)
     if m.activeEdit then
         -- Focus and selection visuals are only reliable after every ancestor is
         -- visible. Reassert them because an external EditBox skin may also have
         -- replaced the colors configured when the modal was constructed.
         self:StyleEditableText(m.activeEdit)
         m.activeEdit:SetFocus()
-        if m.activeEdit.SetPropagateKeyboardInput then
-            m.activeEdit:SetPropagateKeyboardInput(false)
-        end
+        SetKeyPropagation(m.activeEdit, false)
         m.activeEdit:HighlightText()
     end
 end
@@ -2780,7 +2785,7 @@ function UI:BeginBindCapture(card, entry)
     capture:Raise()
     capture:EnableKeyboard(true)
     if capture.EnableGamePadButton then capture:EnableGamePadButton(true) end
-    capture:SetPropagateKeyboardInput(false)
+    SetKeyPropagation(capture, false)
 end
 
 function UI:SetQuickBind(enabled)
@@ -2800,7 +2805,7 @@ function UI:SetQuickBind(enabled)
     end
     if self.hoveredTile then
         self.hoveredTile:EnableKeyboard(self.quickBind)
-        pcall(self.hoveredTile.SetPropagateKeyboardInput, self.hoveredTile, not self.quickBind)
+        SetKeyPropagation(self.hoveredTile, not self.quickBind)
     end
     self.quickButton.label:SetText(self.quickBind and "Done" or "Quick Bind")
     if self.quickBind then
@@ -2809,7 +2814,7 @@ function UI:SetQuickBind(enabled)
         local function ReleaseTileKeyboard(tile)
             if not tile then return end
             tile:EnableKeyboard(false)
-            pcall(tile.SetPropagateKeyboardInput, tile, true)
+            SetKeyPropagation(tile, true)
         end
         for _, tile in ipairs(self.tiles or {}) do ReleaseTileKeyboard(tile) end
         for _, view in pairs(self.cardViews or {}) do
@@ -2835,7 +2840,7 @@ function UI:EndTransientInteraction(reason)
     if self.quickBanner then self.quickBanner:Hide() end
     if self.capture then
         self.capture:Hide(); self.capture:EnableKeyboard(false)
-        pcall(self.capture.SetPropagateKeyboardInput, self.capture, true)
+        SetKeyPropagation(self.capture, true)
         self.capture.card, self.capture.entry = nil, nil
     end
     if self.modal then
@@ -2851,12 +2856,12 @@ function UI:EndTransientInteraction(reason)
     if self.resizeCapture then
         self.resizeCapture:Hide()
         self.resizeCapture:EnableKeyboard(false)
-        pcall(self.resizeCapture.SetPropagateKeyboardInput, self.resizeCapture, true)
+        SetKeyPropagation(self.resizeCapture, true)
     end
     local function ReleaseKeyboard(frame)
         if not frame then return end
         pcall(frame.EnableKeyboard, frame, false)
-        pcall(frame.SetPropagateKeyboardInput, frame, true)
+        SetKeyPropagation(frame, true)
     end
     ReleaseKeyboard(self.frame)
     ReleaseKeyboard(self.hoveredTile)
@@ -2882,7 +2887,7 @@ function UI:GuardKeyboardFocus()
     local tile = self.keyboardTile or self.hoveredTile
     if tile and (not self.quickBind or chatActive or not tile:IsShown() or not CursorInside(tile)) then
         tile:EnableKeyboard(false)
-        pcall(tile.SetPropagateKeyboardInput, tile, true)
+        SetKeyPropagation(tile, true)
         if self.keyboardTile == tile then self.keyboardTile = nil end
         if self.hoveredTile == tile and not CursorInside(tile) then self.hoveredTile = nil end
     end
@@ -2892,17 +2897,17 @@ function UI:GuardKeyboardFocus()
     end
     if self.modal and not self.modal:IsShown() then
         self.modal:EnableKeyboard(false)
-        pcall(self.modal.SetPropagateKeyboardInput, self.modal, true)
+        SetKeyPropagation(self.modal, true)
         if self.modal.edit then self.modal.edit:ClearFocus() end
         if self.modal.multi then self.modal.multi:ClearFocus() end
     end
     if self.capture and not self.capture:IsShown() then
         self.capture:EnableKeyboard(false)
-        pcall(self.capture.SetPropagateKeyboardInput, self.capture, true)
+        SetKeyPropagation(self.capture, true)
     end
     if self.resizeCapture then
         self.resizeCapture:EnableKeyboard(false)
-        pcall(self.resizeCapture.SetPropagateKeyboardInput, self.resizeCapture, true)
+        SetKeyPropagation(self.resizeCapture, true)
         if not self.gridResize and not self.cardResize and not self.windowResizing then
             self.resizeCapture:Hide()
         end
@@ -2912,32 +2917,32 @@ end
 function UI:HandleQuickKey(raw, source)
     if InCombat() then return self:EndTransientInteraction() end
     if not self.quickBind then
-        if source then source:SetPropagateKeyboardInput(true) end
+        SetKeyPropagation(source, true)
         return
     end
     if raw == "ESCAPE" then
-        if source then source:SetPropagateKeyboardInput(false) end
+        SetKeyPropagation(source, false)
         self:SetQuickBind(false)
         return
     end
     if raw == "ENTER" or raw == "/" or raw == "SLASH" then
         if source then
             source:EnableKeyboard(false)
-            source:SetPropagateKeyboardInput(true)
+            SetKeyPropagation(source, true)
         end
         if self.keyboardTile == source then self.keyboardTile = nil end
         return
     end
     if not self.hoveredTile then
-        if source then source:SetPropagateKeyboardInput(true) end
+        SetKeyPropagation(source, true)
         return
     end
     local key = CapturedKey(raw)
     if key then
-        if source then source:SetPropagateKeyboardInput(false) end
+        SetKeyPropagation(source, false)
         self:SetEntryBinding(self.hoveredTile.card, self.hoveredTile.entry, key)
     elseif source then
-        source:SetPropagateKeyboardInput(true)
+        SetKeyPropagation(source, true)
     end
 end
 
@@ -3418,13 +3423,13 @@ local function ConfigureEntryTileCommon(tile)
         UI.hoveredTile = self.entry and self or nil
         if UI.keyboardTile and UI.keyboardTile ~= self then
             UI.keyboardTile:EnableKeyboard(false)
-            pcall(UI.keyboardTile.SetPropagateKeyboardInput, UI.keyboardTile, true)
+            SetKeyPropagation(UI.keyboardTile, true)
         end
         local chatActive = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
         local captureKey = UI.quickBind and self.entry ~= nil and not chatActive
         self:EnableKeyboard(captureKey)
         UI.keyboardTile = captureKey and self or nil
-        pcall(self.SetPropagateKeyboardInput, self, not captureKey)
+        SetKeyPropagation(self, not captureKey)
         self:SetBackdropBorderColor(unpack(UI.dragEntry and C.drop or (UI.quickBind and C.amber or C.blue)))
         if self.entry then
             TooltipEntry(self, self.entry)
@@ -3436,7 +3441,7 @@ local function ConfigureEntryTileCommon(tile)
         if UI.hoveredTile == self then UI.hoveredTile = nil end
         self:EnableKeyboard(false)
         if UI.keyboardTile == self then UI.keyboardTile = nil end
-        pcall(self.SetPropagateKeyboardInput, self, true)
+        SetKeyPropagation(self, true)
         GameTooltip:Hide()
         UI:StyleTile(self)
     end)
@@ -5990,12 +5995,12 @@ function UI:CloseProfileTransfer()
     if not transfer then return end
     if transfer.edit then
         transfer.edit:ClearFocus()
-        if transfer.edit.SetPropagateKeyboardInput then transfer.edit:SetPropagateKeyboardInput(true) end
+        SetKeyPropagation(transfer.edit, true)
     end
     transfer:Hide()
     transfer.overlay:Hide()
     transfer:EnableKeyboard(false)
-    transfer:SetPropagateKeyboardInput(true)
+    SetKeyPropagation(transfer, true)
     if transfer.returnToManager and self.profileManager and self.frame and self.frame:IsShown() then
         self.profileManager:Show()
         self.profileManager:Raise()
@@ -6113,10 +6118,10 @@ function UI:OpenProfileTransfer(mode, profileId)
     transfer:Show()
     transfer:Raise()
     transfer:EnableKeyboard(true)
-    transfer:SetPropagateKeyboardInput(true)
+    SetKeyPropagation(transfer, true)
     self:StyleEditableText(transfer.edit)
     transfer.edit:SetFocus()
-    if transfer.edit.SetPropagateKeyboardInput then transfer.edit:SetPropagateKeyboardInput(false) end
+    SetKeyPropagation(transfer.edit, false)
     if transfer.mode == "export" then transfer.edit:HighlightText() end
     return true
 end
@@ -6165,7 +6170,7 @@ function UI:CreateProfileTransfer()
         end
     end)
     transfer.edit:SetScript("OnEscapePressed", function(self)
-        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
+        SetKeyPropagation(self, false)
         self:ClearFocus()
         if C_Timer and C_Timer.After then
             C_Timer.After(0, function() UI:CloseProfileTransfer() end)
@@ -6215,7 +6220,7 @@ function UI:CreateProfileTransfer()
         end
     end)
     transfer:SetScript("OnKeyDown", function(self, key)
-        self:SetPropagateKeyboardInput(key ~= "ESCAPE")
+        SetKeyPropagation(self, key ~= "ESCAPE")
         if key == "ESCAPE" then
             if C_Timer and C_Timer.After then
                 C_Timer.After(0, function() if self:IsShown() then UI:CloseProfileTransfer() end end)
@@ -6227,7 +6232,7 @@ function UI:CreateProfileTransfer()
     transfer:SetScript("OnHide", function(self)
         self.edit:ClearFocus()
         self:EnableKeyboard(false)
-        self:SetPropagateKeyboardInput(true)
+        SetKeyPropagation(self, true)
         overlay:Hide()
     end)
     self.profileTransfer = transfer
@@ -6441,7 +6446,7 @@ function UI:CreateProfileManager()
     manager.status:SetText("General and Class set changes apply immediately.")
     manager:SetScript("OnShow", function(self)
         self:EnableKeyboard(true)
-        self:SetPropagateKeyboardInput(true)
+        SetKeyPropagation(self, true)
         UI:SetProfileManagerStatus("General and Class set changes apply immediately.", "info")
         UI:RefreshProfileManager()
         manager:Raise()
@@ -6450,7 +6455,7 @@ function UI:CreateProfileManager()
         local childOpen = (UI.modal and UI.modal:IsShown()) or
             (UI.profileTransfer and UI.profileTransfer:IsShown())
         local closeManager = key == "ESCAPE" and not childOpen
-        self:SetPropagateKeyboardInput(not closeManager)
+        SetKeyPropagation(self, not closeManager)
         if closeManager then
             if C_Timer and C_Timer.After then
                 C_Timer.After(0, function() if self:IsShown() then self:Hide() end end)
@@ -6461,7 +6466,7 @@ function UI:CreateProfileManager()
     end)
     manager:SetScript("OnHide", function(self)
         self:EnableKeyboard(false)
-        self:SetPropagateKeyboardInput(true)
+        SetKeyPropagation(self, true)
     end)
     self.profileManager = manager
     self:CreateProfileTransfer()
@@ -6551,7 +6556,7 @@ function UI:CreateModal(parent)
     m.cancel:SetPoint("BOTTOMRIGHT", -116, 16)
     local function Close()
         pcall(m.EnableKeyboard, m, false)
-        pcall(m.SetPropagateKeyboardInput, m, true)
+        SetKeyPropagation(m, true)
         if m.edit then m.edit:ClearFocus() end
         if m.multi then m.multi:ClearFocus() end
         m:Hide(); overlay:Hide()
@@ -6574,15 +6579,15 @@ function UI:CreateModal(parent)
         if key == "ENTER" and IsControlKeyDown and IsControlKeyDown() then Accept() end
     end)
     m:SetScript("OnKeyDown", function(self, key)
-        self:SetPropagateKeyboardInput(key ~= "ESCAPE" and key ~= "ENTER")
+        SetKeyPropagation(self, key ~= "ESCAPE" and key ~= "ENTER")
         if key == "ESCAPE" then Close()
         elseif key == "ENTER" and (not m.activeEdit or m.activeEdit == m.edit or (IsControlKeyDown and IsControlKeyDown())) then Accept() end
     end)
     m:EnableKeyboard(false)
-    m:SetPropagateKeyboardInput(true)
+    SetKeyPropagation(m, true)
     m:SetScript("OnHide", function(self)
         pcall(self.EnableKeyboard, self, false)
-        pcall(self.SetPropagateKeyboardInput, self, true)
+        SetKeyPropagation(self, true)
         if self.edit then self.edit:ClearFocus() end
         if self.multi then self.multi:ClearFocus() end
         self.activeEdit = nil
@@ -6736,7 +6741,7 @@ function UI:CreateCapture(parent)
             -- Keep propagation disabled until WoW has finished dispatching this
             -- key. Hiding synchronously runs OnHide, restores propagation, and
             -- lets the same Escape continue into UISpecialFrames.
-            self:SetPropagateKeyboardInput(false)
+            SetKeyPropagation(self, false)
             if C_Timer and C_Timer.After then
                 C_Timer.After(0, function() if self:IsShown() then self:Hide() end end)
             else
@@ -6772,7 +6777,7 @@ function UI:CreateCapture(parent)
         self:EnableKeyboard(false)
         if self.EnableGamePadButton then self:EnableGamePadButton(false) end
         self.gamepadHeld = nil
-        pcall(self.SetPropagateKeyboardInput, self, true)
+        SetKeyPropagation(self, true)
         self.card, self.entry = nil, nil
         self.hoverFriendly, self.hoverHostile = false, false
     end)
