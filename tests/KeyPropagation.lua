@@ -9,9 +9,11 @@ local helper = source:match("local function SetKeyPropagation%(frame, propagate%
 assert(helper, "SetKeyPropagation helper missing")
 assert(helper:find("InCombat()", 1, true), "the helper skips combat")
 
+-- Every mention outside the helper's own body is a direct call.
+local outside = source:gsub("local function SetKeyPropagation%(frame, propagate%).-\nend", "", 1)
 local direct = 0
-for line in (source .. "\n"):gmatch("([^\n]*)\n") do
-    if line:find("SetPropagateKeyboardInput", 1, true) and not line:find("frame.SetPropagateKeyboardInput", 1, true) then
+for line in (outside .. "\n"):gmatch("([^\n]*)\n") do
+    if line:find("SetPropagateKeyboardInput", 1, true) then
         direct = direct + 1
         print("direct call: " .. line)
     end
