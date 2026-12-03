@@ -580,21 +580,11 @@ local function FadeRegions(frame, keep)
     end
     if frame.NineSlice then FadeRegions(frame.NineSlice, keep) end
 end
-S.FadeRegions = FadeRegions
 
 local NINE_SLICE_PARTS = {
     "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
     "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "Center",
 }
-function S.FadeNineSlice(nineSlice)
-    if not nineSlice then return end
-    FadeRegions(nineSlice)
-    for _, key in ipairs(NINE_SLICE_PARTS) do
-        local part = nineSlice[key]
-        if part and part.SetAlpha then part:SetAlpha(0) end
-    end
-    if nineSlice.SetAlpha then nineSlice:SetAlpha(0) end
-end
 
 local function AddBorder(frame, color)
     if Forbidden(frame) then return end
@@ -640,11 +630,6 @@ function S.GetAccentColor()
     return color[1], color[2], color[3]
 end
 
-function S.GetPanelColor()
-    local panel = Theme().panel
-    return panel[1], panel[2], panel[3], panel[4]
-end
-
 function S.GetInputTextColor()
     local color = Theme().inputText
     if color then return color[1], color[2], color[3], 1 end
@@ -670,14 +655,6 @@ function S.GetPalette(themeName)
         if color then result.teal = { color[1], color[2], color[3], 1 } end
     end
     return result
-end
-
-function S.GetFont()
-    return FONT, ""
-end
-
-function S.IsEnabled()
-    return true
 end
 
 function S.OnLooksChanged(callback)
@@ -873,13 +850,6 @@ function S.Panel(frame, options)
     data.panelShade = options.shade == true
 end
 
-function S.Inset(inset)
-    if Forbidden(inset) then return end
-    FadeRegions(inset)
-    if inset.Bg and inset.Bg.SetAlpha then inset.Bg:SetAlpha(0) end
-    if inset.NineSlice then S.FadeNineSlice(inset.NineSlice) end
-end
-
 -- Retro fonts are bitmap designs on a 12-row em: draw them at a whole number
 -- of physical pixels per dot (MONOCHROME), never smeared between pixels.
 local fonts = setmetatable({}, { __mode = "k" })
@@ -1026,26 +996,6 @@ function S.StyleTab(frame, selected, active, disabled)
     if data.buttonBackground then ApplyColor(data.buttonBackground, color) end
 end
 
-function S.WhiteButtonLabel(button)
-    local label = button and (button.Text or (button.GetFontString and button:GetFontString()))
-    S.White(label)
-end
-
-function S.StateButtonLabel(button)
-    if not button then return end
-    local label = button.Text or (button.GetFontString and button:GetFontString())
-    local function Update()
-        if not label then return end
-        if not button.IsEnabled or button:IsEnabled() then S.White(label)
-        else label:SetTextColor(0.5, 0.5, 0.5) end
-    end
-    if button.HookScript then
-        button:HookScript("OnEnable", Update)
-        button:HookScript("OnDisable", Update)
-    end
-    Update()
-end
-
 function S.EditBox(editBox)
     if Forbidden(editBox) then return end
     local data = Data(editBox)
@@ -1060,67 +1010,6 @@ function S.EditBox(editBox)
     local background = Texture(editBox, "BACKGROUND", input[1], input[2], input[3], input[4])
     if background then background:SetAllPoints(editBox); data.editBackground = background end
     AddBorder(editBox)
-end
-
-function S.Checkbox(checkbox, options)
-    if Forbidden(checkbox) then return end
-    local data = Data(checkbox)
-    if data.checkbox then return end
-    data.checkbox = true
-    local checked = checkbox.GetCheckedTexture and checkbox:GetCheckedTexture()
-    FadeRegions(checkbox, checked and { [checked] = true } or nil)
-    local input = Theme().input
-    local box = Texture(checkbox, "BACKGROUND", input[1], input[2], input[3], input[4])
-    if box then
-        box:SetPoint("TOPLEFT", 4, -4); box:SetPoint("BOTTOMRIGHT", -4, 4)
-        data.checkboxBackground = box
-    end
-    AddBorder(checkbox, { 0.25, 0.25, 0.25, 1 })
-    if checked and not (options and options.stockCheck) and checked.SetVertexColor then
-        checked:SetVertexColor(S.GetAccentColor())
-        data.checked = checked
-    end
-end
-
-function S.Dropdown(dropdown)
-    if Forbidden(dropdown) then return end
-    local data = Data(dropdown)
-    if data.dropdown then return end
-    data.dropdown = true
-    FadeRegions(dropdown)
-    local color = Theme().panel
-    local background = Texture(dropdown, "BACKGROUND", color[1], color[2], color[3], color[4])
-    if background then background:SetAllPoints(dropdown); data.dropdownBackground = background end
-    AddBorder(dropdown, { 0.25, 0.25, 0.25, 1 })
-    local arrow = Texture(dropdown, "OVERLAY")
-    if arrow and arrow.SetAtlas then
-        arrow:SetAtlas("Azerite-PointingArrow"); arrow:SetSize(14, 10); arrow:SetPoint("RIGHT", -6, 0)
-        data.dropdownArrow = arrow
-    end
-    S.White(dropdown.Text or (dropdown.GetFontString and dropdown:GetFontString()))
-end
-
-function S.ScrollBar(scrollBar)
-    if Forbidden(scrollBar) then return end
-    local data = Data(scrollBar)
-    if data.scrollBar then return end
-    data.scrollBar = true
-    local track = scrollBar.Track
-    if track then FadeRegions(track) end
-    local thumb = (track and track.Thumb) or (scrollBar.GetThumb and scrollBar:GetThumb())
-    if thumb then
-        FadeRegions(thumb)
-        local strip = Texture(thumb, "ARTWORK", 1, 1, 1, 0.30)
-        if strip then
-            strip:SetPoint("TOP"); strip:SetPoint("BOTTOM"); strip:SetWidth(4)
-        end
-    end
-end
-
-function S.Tab(tab)
-    -- BindCards uses button-shaped card tabs; the public Tab entry remains
-    -- compatible and intentionally shares that same neutral plate here.
-    S.Button(tab)
 end
 
 function S.CloseButton(button)
@@ -1155,15 +1044,6 @@ function S.CloseButton(button)
     end
 end
 
-function S.PageButton(button, character, size)
-    S.Button(button)
-    local label = button and button.CreateFontString and button:CreateFontString(nil, "OVERLAY")
-    if label then
-        label:SetFont(FONT, size or 14, ""); label:SetPoint("CENTER")
-        label:SetText(character); label:SetTextColor(1, 1, 1, 0.9)
-    end
-end
-
 local function BorderIcon(parent, icon)
     if not (parent and icon) or Data(icon).iconBorder then return end
     Data(icon).iconBorder = true
@@ -1184,12 +1064,4 @@ function S.SquareIcon(icon, parent)
     if not pcall(icon.SetTexCoord, icon, 0.08, 0.92, 0.08, 0.92) then return end
     if parent then BorderIcon(parent, icon) end
     return true
-end
-
-function S.SortHeaderBar(list)
-    if list and list.HeaderContainer then S.Panel(list.HeaderContainer, { noBorder = true }) end
-end
-
-function S.ApplyBarFill(statusBar)
-    if statusBar and statusBar.SetStatusBarColor then statusBar:SetStatusBarColor(S.GetAccentColor()) end
 end

@@ -174,14 +174,6 @@ local function SortProfiles(result)
     return result
 end
 
-function Helpers.SortedProfiles(profiles)
-    local result = {}
-    for _, profile in pairs(type(profiles) == "table" and profiles or {}) do
-        if type(profile) == "table" then result[#result + 1] = profile end
-    end
-    return SortProfiles(result)
-end
-
 function Helpers.ProfileStats(profile)
     local stats = { cards = 0, tiles = 0, bindings = 0, macros = 0 }
     for _, card in ipairs(type(profile) == "table" and profile.cards or {}) do
