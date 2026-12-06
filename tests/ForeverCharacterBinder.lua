@@ -197,6 +197,28 @@ sub.tiles = sub.tiles or {}
 sub.tiles[#sub.tiles + 1] = moved
 assert(addon:AddMissingRacials() == 0, 'a racial on a subcard is not added again')
 
+-- Two characters with the same first name: the second gets the last name
+-- ("Mime Silverstring"), its initial when long; an older "Mime (2)" is renamed.
+do
+    local lastName
+    UnitFullName = function() return charName, lastName end
+    guid, charName, lastName = 'Player-1-M001', 'Mime', 'Tallowmere'
+    local m1 = assert(addon:EnsureCharacterProfile())
+    assert(m1.name == 'Mime', 'first Mime: the first name')
+    guid, lastName = 'Player-1-M002', 'Silverstring'
+    local m2 = assert(addon:EnsureCharacterProfile())
+    assert(m2.name == 'Mime Silverstring' and Root(m2).name == 'MIME SILVERSTRING', 'second Mime: with the last name')
+    assert(addon:CharacterSetName('Player-1-M003', 'Mime', 'Featherwhistlewood') == 'Mime F.', 'long: the initial')
+    -- an older version named it "Mime (2)": renamed at login, its card too
+    assert(addon:RenameProfile(m2.id, 'Mime (2)')); Root(m2).name = 'MIME (2)'
+    assert(addon:EnsureCharacterProfile() == m2 and m2.name == 'Mime Silverstring' and Root(m2).name == 'MIME SILVERSTRING',
+        'Mime (2) renamed')
+    -- a name the player chose is kept
+    assert(addon:RenameProfile(m2.id, 'Bard')); addon:EnsureCharacterProfile()
+    assert(m2.name == 'Bard', 'a chosen name kept')
+    UnitFullName = nil
+end
+
 -- No character key (e.g. secret GUID): no set, and nobody else's is shown.
 guid = nil
 assert(addon:GetSelectedProfileSet('character') == nil)

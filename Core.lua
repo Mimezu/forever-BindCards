@@ -2565,14 +2565,52 @@ function BindCards:AddMissingRacials()
     return added
 end
 
+-- A character set's name: the first name; when another character's set has it
+-- (two Mimes), the last name too ("Mime Silverstring"), or its initial when long
+-- ("Mime S."). Nil: no name yet.
+BindCards.CHARACTER_NAME_MAX = 18
+function BindCards:CharacterSetName(characterKey, first, last)
+    if type(first) ~= "string" or first == "" then return nil end
+    local taken = false
+    for _, profile in pairs(self.db and self.db.profiles or {}) do
+        if profile.binderId == self.CHARACTER_BINDER_ID and profile.ownerKey ~= characterKey and
+            type(profile.name) == "string" and profile.name:lower() == first:lower() then
+            taken = true
+        end
+    end
+    if not taken then return first end
+    if type(last) ~= "string" or last == "" then return nil end
+    local full = first .. " " .. last
+    if #full <= self.CHARACTER_NAME_MAX then return full end
+    return first .. " " .. last:sub(1, 1) .. "."
+end
+
+-- A set named "Mime (2)" by an older version: its character's name now (and its card)
+function BindCards:RenameNumberedCharacterSet(profile, first, name)
+    if not (profile and type(profile.name) == "string" and name and first) then return false end
+    local escaped = first:gsub("%W", "%%%0")
+    if not profile.name:match("^" .. escaped .. " %(%d+%)$") or profile.name == name then return false end
+    local old = profile.name
+    if not self:RenameProfile(profile.id, name) then return false end
+    local root = self:GetCharacterRootCard(profile)
+    if root and type(root.name) == "string" and root.name:upper() == old:upper() then root.name = name:upper() end
+    return true
+end
+
 -- Creates this character's set on first login (named after the character).
 function BindCards:EnsureCharacterProfile()
     if not self.db or not self.db.profiles then return nil end
     local characterKey = self:GetCurrentCharacterKey()
     if not characterKey then return nil end
     local profile = self:GetSelectedProfileSet(self.CHARACTER_BINDER_ID)
-    if not profile then
-        local name = Plain(SafeCall(UnitName, "player"))
+    local first, last = SafeCall(UnitFullName, "player")
+    first, last = Plain(first), Plain(last)
+    if type(first) ~= "string" or first == "" then first = Plain(SafeCall(UnitName, "player")) end
+    local setName = self:CharacterSetName(characterKey, first, last)
+    if profile then
+        self:RenameNumberedCharacterSet(profile, first, setName)
+    else
+        local name = setName or first
         local previousSelected = self.db.selectedProfileId
         profile = self:CreateProfile(type(name) == "string" and name ~= "" and name or "Character", nil,
             self.CHARACTER_BINDER_ID)

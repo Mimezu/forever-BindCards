@@ -258,6 +258,10 @@
 - Add `/bc gamepad off` for restoration before addon disable, and `/bc gamepad on` to resume.
 - Mock-native regression checks pass; live beta casting, rendering and protected-action checks remain required. In-combat condition transitions are deferred, not secure form substitutions.
 
+## 0.6.4 (2026-12-06)
+
+- Two characters with the same first name: the second one's set shows the last name ("Mime Silverstring"), or its initial when long ("Mime S."). An older "Mime (2)" is renamed at login. A name you chose is kept.
+
 ## 0.4.16 — Header menu workaround
 
 - Replace the header's Blizzard context menu with an addon-owned popup to avoid the native menu/controller-focus path implicated by the Forever blocked-action warning.
