@@ -50,8 +50,14 @@ local function Slice(frame, name, layer, sub, hollow)
         local m = math.min(spec.margin, W / 2, H / 2)
         local u = spec.margin / spec.size
         local file = DIR .. self.name .. ".png"
-        local xs = { { 0, m, 0, u }, { m, W - 2 * m, u, 1 - u }, { W - m, m, 1 - u, 1 } }
-        local ys = { { 0, m, 0, u }, { m, H - 2 * m, u, 1 - u }, { H - m, m, 1 - u, 1 } }
+        -- Each piece is pinned to the frame's edges (never placed by size):
+        -- neighbours share one anchor and round to the same physical pixel,
+        -- so no seam opens between them at odd UI scales.
+        local e = m - o
+        local xs = { { "LEFT", -o, "LEFT", e, 0, u }, { "LEFT", e, "RIGHT", -e, u, 1 - u },
+            { "RIGHT", -e, "RIGHT", o, 1 - u, 1 } }
+        local ys = { { "TOP", o, "TOP", -e, 0, u }, { "TOP", -e, "BOTTOM", e, u, 1 - u },
+            { "BOTTOM", e, "BOTTOM", -o, 1 - u, 1 } }
         local index = 0
         for row = 1, 3 do
             for col = 1, 3 do
@@ -65,10 +71,10 @@ local function Slice(frame, name, layer, sub, hollow)
                     end
                     local x, y = xs[col], ys[row]
                     t:SetTexture(file)
-                    t:SetTexCoord(x[3], x[4], y[3], y[4])
+                    t:SetTexCoord(x[5], x[6], y[5], y[6])
                     t:ClearAllPoints()
-                    t:SetPoint("TOPLEFT", frame, "TOPLEFT", x[1] - o, o - y[1])
-                    t:SetSize(math.max(0.01, x[2]), math.max(0.01, y[2]))
+                    t:SetPoint("TOPLEFT", frame, y[1] .. x[1], x[2], y[2])
+                    t:SetPoint("BOTTOMRIGHT", frame, y[3] .. x[3], x[4], y[4])
                     t:SetShown(self.visible == true)
                 end
             end

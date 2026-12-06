@@ -1,3 +1,7 @@
+# 0.6.3
+
+- Clean Forever: no thin dark lines across buttons and frames at odd UI scales.
+
 # 0.6.2
 
 - Clean Forever: main buttons are bronze with a gold rim and gold text, no gold fill.

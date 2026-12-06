@@ -201,16 +201,37 @@ local function CheckSlice(frame, part, count)
     local spec = Clean.ART[part.name]
     local o = spec.outset or 0
     local w, h = frame:GetSize()
-    local area = 0
+    local area, xEdges, yEdges = 0, {}, {}
+    -- Two anchors on the frame's own edges: resolve them to a rectangle.
+    local function Resolve(point)
+        local rel = point[3]
+        local x = (rel:find("RIGHT") and w or 0) + point[4]
+        local y = (rel:find("BOTTOM") and h or 0) - point[5]
+        return x, y
+    end
     for _, piece in ipairs(part.pieces) do
-        local point = piece.points[1]
-        assert(#piece.points == 1 and point[1] == "TOPLEFT" and point[2] == frame)
-        local x, y = point[4], -point[5]
-        assert(x >= -o - 1e-6 and y >= -o - 1e-6 and x + piece.width <= w + o + 0.02 and y + piece.height <= h + o + 0.02,
+        assert(#piece.points == 2 and piece.points[1][1] == "TOPLEFT" and piece.points[2][1] == "BOTTOMRIGHT" and
+            piece.points[1][2] == frame and piece.points[2][2] == frame, "pinned by two anchors, not sized")
+        local x, y = Resolve(piece.points[1])
+        local r, b = Resolve(piece.points[2])
+        assert(x >= -o - 1e-6 and y >= -o - 1e-6 and r <= w + o + 0.02 and b <= h + o + 0.02,
             part.name .. " stays inside its bounds")
         for _, coord in ipairs(piece.coords) do assert(coord >= 0 and coord <= 1) end
         assert(piece.coords[1] < piece.coords[2] and piece.coords[3] < piece.coords[4])
-        area = area + piece.width * piece.height
+        area = area + (r - x) * (b - y)
+        -- Shared edges use the very same anchor: the rounding is shared too.
+        for _, edge in ipairs({ { piece.points[1][3]:match("LEFT") or "RIGHT", piece.points[1][4] },
+            { piece.points[2][3]:match("RIGHT") or "LEFT", piece.points[2][4] } }) do
+            xEdges[edge[1] .. edge[2]] = (xEdges[edge[1] .. edge[2]] or 0) + 1
+        end
+        for _, edge in ipairs({ { piece.points[1][3]:match("TOP") or "BOTTOM", piece.points[1][5] },
+            { piece.points[2][3]:match("BOTTOM") or "TOP", piece.points[2][5] } }) do
+            yEdges[edge[1] .. edge[2]] = (yEdges[edge[1] .. edge[2]] or 0) + 1
+        end
+    end
+    if count == 9 then
+        local function Count(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
+        assert(Count(xEdges) == 4 and Count(yEdges) == 4, part.name .. ": neighbours share their edges (no seams)")
     end
     if count == 9 then
         assert(math.abs(area - (w + 2 * o) * (h + 2 * o)) < 1 + 0.02 * (w + h), "nine pieces tile the surface")
@@ -319,7 +340,7 @@ do
     assert(not Shown(v.glow) and Near(v.rim.tint[1], 0.353), "back to rest")
     local count = #button.regions
     button:SetSize(240, 25)
-    assert(#button.regions == count and v.fill.pieces[1].width == 6, "resize reuses the fixed corners")
+    assert(#button.regions == count and v.fill.pieces[1].points[2][4] == 6, "resize reuses the fixed corners")
     CheckSlice(button, v.fill, 9)
     button.enabled = false; button:Fire("OnDisable")
     assert(Near(v.rim.tint[4], 0.5) and v.fill.tint[1] < 0.2, "disabled is dimmed")
