@@ -109,12 +109,10 @@ C_ClickBindings = nil
 assert(not addon:GetNativeClickBindingConflict('HOVER:HELP:SHIFT-BUTTON1'), 'clients without native click casting')
 print('PASS: mouseover key format, per-scope assignment, no global install, export/import and native click conflicts')
 
--- Capture window: run the real handlers with lightweight frame stubs.
+-- Tile labels and the scope a tile shows (capture: tests/ForeverBindPanel.lua).
 local source = read(root .. '/UI.lua')
 local keysFrom = assert(source:find('local function FormatKey(key, tileId)', 1, true))
 local keysTo = assert(source:find('local function EntryBinding(entry)', keysFrom, true))
-local captureFrom = assert(source:find('function UI:CreateCapture(parent)', 1, true))
-local captureTo = assert(source:find('function UI:ToggleSpellbook()', captureFrom, true))
 local function frame()
     return setmetatable({ scripts = {} }, { __index = function(_, method)
         if method == 'SetScript' then return function(self, event, callback) self.scripts[event] = callback end end
@@ -137,63 +135,14 @@ local env = setmetatable({
     IsShiftKeyDown = function() return shift end,
     IsAltKeyDown = function() return false end, IsControlKeyDown = function() return false end,
 }, { __index = _G })
-local chunk = assert(loadstring(source:sub(keysFrom, keysTo - 1) .. source:sub(captureFrom, captureTo - 1) ..
+local chunk = assert(loadstring(source:sub(keysFrom, keysTo - 1) ..
     '\nreturn FormatKey, EntryHoverScope'))
 setfenv(chunk, env)
 local FormatKey, EntryHoverScope = chunk()
 assert(FormatKey('HOVER:HELP:SHIFT-BUTTON1') == 'S-M1', 'tile label shows the key, not the scope')
 assert(EntryHoverScope({ bindings = { 'F', 'HOVER:HARM:BUTTON3' } }) == 'HARM')
 assert(EntryHoverScope({ bindings = { 'F' } }) == nil)
-UI:CreateCapture({})
-local capture = UI.capture
-local function reset() assigned, cleared, scopeCleared, capture.hidden = nil, false, nil, nil end
-
--- Mouseover mode names the clicks Blizzard Click Casting still runs.
-capture:SetHoverScope(true, false)
-assert(not capture.help.text:find('Blizzard Click Casting', 1, true), 'no native profile, no hint')
-C_ClickBindings = { GetProfileInfo = function() return nativeProfile end }
-nativeProfile[#nativeProfile + 1] = { type = 2, actionID = 1, button = 'MiddleButton', modifiers = 3 }
-GetStringFromModifiers = function(mods) return ({ [1] = 'SHIFT', [3] = 'ALT-CTRL' })[mods] or '' end
-capture:SetHoverScope(true, false)
-assert(capture.help.text:find('Blizzard Click Casting still uses: Alt-Ctrl-Middle click, Shift-Left click', 1, true),
-    capture.help.text)
-capture:SetHoverScope(false, false)
-assert(not capture.help.text:find('Blizzard Click Casting', 1, true), 'hint only in mouseover mode')
-C_ClickBindings = nil
-capture:SetHoverScope(true, false)
-reset(); capture.scripts.OnMouseDown(capture, 'LeftButton')
-assert(assigned == 'HOVER:HELP:BUTTON1' and capture.hidden, 'plain left click binds on friendly frames')
-reset(); capture.scripts.OnMouseDown(capture, 'RightButton')
-assert(assigned == 'HOVER:HELP:BUTTON2' and not cleared, 'right click is captured in mouseover mode')
-shift = true
-reset(); capture.scripts.OnMouseDown(capture, 'LeftButton')
-assert(assigned == 'HOVER:HELP:SHIFT-BUTTON1')
-shift = false
-capture:SetHoverScope(true, true)
-reset(); capture.scripts.OnKeyDown(capture, 'F')
-assert(assigned == 'HOVER:ANY:F')
-reset(); capture.scripts.OnMouseWheel(capture, 1)
-assert(assigned == 'HOVER:ANY:MOUSEWHEELUP')
-reset(); capture.scripts.OnKeyDown(capture, 'BACKSPACE')
-assert(scopeCleared == 'ANY' and not assigned, 'backspace clears only the selected scope')
-capture:SetHoverScope(false, true)
-reset(); capture.clearButton.scripts.OnClick()
-assert(scopeCleared == 'HARM' and not cleared)
-capture.gamepadHeld = {}
-reset(); capture.scripts.OnGamePadButtonDown(capture, 'PAD1')
-assert(not assigned, 'controller gestures are ignored in mouseover mode')
--- Toggles: clicking Friendly adds it; neither toggle returns to normal keys.
-capture.hoverButtons[1].scripts.OnClick()
-assert(capture:GetHoverScope() == 'ANY')
-capture.hoverButtons[1].scripts.OnClick(); capture.hoverButtons[2].scripts.OnClick()
-assert(capture:GetHoverScope() == nil)
-reset(); capture.scripts.OnMouseDown(capture, 'LeftButton')
-assert(not assigned, 'plain left click stays unbindable as a normal key')
-reset(); capture.scripts.OnMouseDown(capture, 'RightButton')
-assert(cleared, 'right click still clears in normal mode')
-reset(); capture.clearButton.scripts.OnClick()
-assert(cleared and not scopeCleared)
-print('PASS: capture toggles, plain clicks on frames, scoped clear, controller lockout and normal-mode behaviour')
+print('PASS: tile label keeps the key; tile scope comes from the first mouseover binding')
 
 -- Tile marker: bottom-left corner, colors per scope, name inset and restored.
 local badgeFrom = assert(source:find('-- The ability name spans the tile bottom', 1, true))

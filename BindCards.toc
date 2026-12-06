@@ -2,7 +2,7 @@
 ## Title: BindCards
 ## Notes: Visual conditional keymapping without action bars.
 ## Author: Mimezu
-## Version: 0.5.0
+## Version: 0.5.1
 ## X-BindCards-Client: Forever
 ## SavedVariables: BindCardsDB, BindCardsDBBackup, BindCardsGamepadStorage
 ## LoadSavedVariablesFirst: 1
@@ -25,8 +25,5 @@ UI.lua
 BindPanelModel.lua
 BindPanel.lua
 BindPanelA.lua
-BindPanelB.lua
-BindPanelC.lua
-BindPanelD.lua
 Access.lua
 PadNav.lua

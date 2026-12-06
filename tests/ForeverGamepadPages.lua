@@ -78,39 +78,5 @@ assert(winners.G, 'keyboard binding must still compile')
 for key in pairs(winners) do assert(not addon:IsGamepadShortcut(key), 'saved controller key went live') end
 assert(addon:GetGamepadBindingCapabilities().overrides == false)
 
--- Execute the real capture handlers with lightweight frame stubs.
-local file = assert(io.open(root .. '/UI.lua', 'r'))
-local source = file:read('*a'); file:close()
-local first = assert(source:find('function UI:CreateCapture(parent)', 1, true))
-local last = assert(source:find('function UI:ToggleSpellbook()', first, true))
-local function frame()
-    return setmetatable({ scripts = {} }, { __index = function(_, method)
-        if method == 'SetScript' then return function(self, event, callback) self.scripts[event] = callback end end
-        if method == 'SetText' then return function(self, text) self.text = text end end
-        return function() end
-    end })
-end
-local UI = {}
-local assigned
-UI.SetEntryBinding = function(_, _, _, key) assigned = key end
-local env = setmetatable({
-    UI = UI, UIParent = {}, C = {}, Skin = function() end,
-    Font = frame, CreateFrame = frame, InCombat = function() return false end,
-    Button = function() local button = frame(); button.label = frame(); return button end,
-    Call = function(method, ...) return addon[method](addon, ...) end,
-}, { __index = _G })
-local chunk = assert(loadstring(source:sub(first, last - 1)))
-setfenv(chunk, env); chunk()
-UI:CreateCapture({})
-local capture = UI.capture
-capture.gamepadHeld = {}
-for page = 1, 3 do
-    assigned = nil
-    capture.pageButtons[page].scripts.OnClick()
-    assert(not assigned and capture.gamepadPage == page)
-    capture.scripts.OnGamePadButtonDown(capture, 'PADRTRIGGER')
-    capture.scripts.OnGamePadButtonDown(capture, 'PAD1')
-    assert(assigned == keys[page], 'capture ignored bar selection')
-    capture.scripts.OnGamePadButtonUp(capture, 'PADRTRIGGER')
-end
-print('PASS: gamepad pages, conflicts, reload, import validation, inactive compilation and capture handlers')
+-- Capture of a chord on each bar: tests/ForeverBindPanel.lua.
+print('PASS: gamepad pages, conflicts, reload, import validation and inactive compilation')

@@ -60,7 +60,9 @@ UI.GetSelectedCard = function() return { id = selected } end
 UI.SelectCard = function(_, id) selected = id end
 UI.SelectBinder = function(_, key) binder = key end
 UI.ShowCardMenu = function(_, owner, card) UI.menuFor = { owner, card } end
-UI.BeginBindCapture = function(_, card, entry) UI.bound = { card, entry } end
+UI.OpenBindPanel = function(_, card, entry) UI.bound = { card, entry } end
+UI.CloseBindPanel = function() UI.bindPanelFrame.shown = false; UI.panelClosed = true end
+UI.BindPanel = { IsListening = function(self) return self.listening end, Listen = function(self, key) self.listening, self.target = true, key end }
 UI.TooltipEntry = function(owner) owner.tipped = true end
 UI.Build = function(self)
     self.frame = window
@@ -69,10 +71,9 @@ UI.Build = function(self)
     self.windowResizeGrip, self.spellbookButton = frame(window), frame(window)
     self.closeButton = frame(window)
     self.statusText = frame(window)
-    self.entryPanel = frame(UIParent, false)
-    self.entryInspectorClose = frame(self.entryPanel)
+    self.bindPanelFrame = frame(UIParent, false)
+    self.bindPanelClose = frame(self.bindPanelFrame)
     self.modal = frame(UIParent, false); self.modal.cancel = frame(self.modal)
-    self.capture = frame(UIParent, false)
     self.cardViews = {}
 end
 UI.CreateWorkspaceCard = function(self, id)
@@ -140,18 +141,17 @@ P.Groups(-1); P.Groups(-1); assert(selected == "c3")
 assert(P.Groups(1, {}) == false and selected == "c3")
 binder = "class"; assert(P.Groups(1) == false and not P.HasGroups()); binder = "general"; UI.selectedBinderKey = "general"
 
--- Cards and tiles get their hooks; X only in Panel mode
+-- Cards and tiles get their hooks; X on any ability tile opens the panel listening
 local view = UI:CreateWorkspaceCard("c1")
 local tile = UI:CreateWorkspaceTile(view, 1)
 local item = UI:CreateWorkspaceTile(view, 2); item.entry = { kind = "item" }
 UI:RefreshWorkspace()
-assert(item.padY == nil and item.padTip, 'Y only on spell and macro tiles')
+assert(item.padY == nil and item.padTip and item.padX, 'X on every ability tile, no Y')
 UI.selectedCardID = "c1"
 assert(h.opts.first() == tile, 'first: the selected card first tile')
 tile.shown = false; assert(h.opts.first() == UI.generalBinder, 'else the binder tab'); tile.shown = true
 assert(view.resizeGrip.padSkip and type(view.padSwitch) == "function" and type(view.tab.padY) == "function")
-assert(tile.padY and tile.padTip and tile.padX == nil)
-tile.padY(tile); assert(tile.clicks[1] == "RightButton", 'Y: the right click')
+assert(tile.padY == nil and tile.padTip and tile.padX)
 tile.padTip(tile, true); assert(tile.tipped)
 tile.padTip(tile, false); assert(hidden == 1)
 view.padSwitch(); assert(view.enable.clicks[1] == "LeftButton", 'R3: the card on/off')
@@ -160,10 +160,12 @@ view.columns.padY(); assert(view.columns.clicks[1] == "RightButton")
 UI:ApplyWorkspaceMode("panel")
 local r = h.refreshed
 UI:ApplyWorkspaceMode("panel"); assert(tile.padX and h.refreshed == r + 1 and UI.statusText.alpha == 1)
-tile.padX(tile); assert(UI.bound[1] == view.card and UI.bound[2] == tile.entry)
-UI:ApplyWorkspaceMode("binder"); assert(tile.padX == nil)
+tile.padX(tile); assert(UI.bound[1] == view.card and UI.bound[2] == tile.entry and UI.BindPanel.listening and UI.BindPanel.target == nil,
+    'X: the panel, listening for a new binding')
+UI.BindPanel.listening = false
+UI:ApplyWorkspaceMode("binder"); assert(tile.padX, 'X in Binder mode too')
 
--- Controls: the window's, never a whole card; a stack on UIParent and the inspector too
+-- Controls: the window's, never a whole card; a stack on UIParent and the binding panel too
 local floating = UI:CreateWorkspaceCard("c9")
 floating.parent = UIParent
 local ear = frame(UIParent); view.tab = ear
@@ -173,13 +175,12 @@ local has = {}
 for _, c in ipairs(list) do assert(not has[c], 'no doubles'); has[c] = true end
 assert(not has[view] and not has[floating], 'never a whole card')
 assert(has[tile] and has[floating.enable] and has[ear] and has[UI.floatingSheets.c9[1]] and not has[UI.floatingSheets.c9[2]])
-assert(not has[UI.entryInspectorClose])
-UI.entryPanel.shown = true
+assert(not has[UI.bindPanelClose])
+UI.bindPanelFrame.shown = true
 assert(#P.Controls() == #list + 1)
 
--- Back: the inspector first, then nothing (the window closes)
-assert(P.Back() == true and UI.entryInspectorClose.clicks[1])
-UI.entryPanel.shown = false
+-- Back: the binding panel first, then nothing (the window closes)
+assert(P.Back() == true and UI.panelClosed and not UI.bindPanelFrame.shown)
 assert(P.Back() == false)
 
 -- Popup: the modal first
@@ -195,9 +196,9 @@ assert(menu.padBack() == true and menu.rows[1].clicks[1])
 menu.rows[1].label = { GetText = function() return "Rename" end }
 assert(menu.padBack() == false)
 
--- Busy: the bind capture, the window key, Quick Bind's tile under the mouse
+-- Busy: the binding panel listening, the window key, Quick Bind's tile under the mouse
 assert(not P.Busy())
-UI.capture.shown = true; assert(P.Busy()); UI.capture.shown = false
+UI.BindPanel.listening = true; assert(P.Busy()); UI.BindPanel.listening = false
 BindCardsWindowKeyCapture = frame(UIParent); assert(P.Busy()); BindCardsWindowKeyCapture = nil
 UI.quickBind = true; assert(not P.Busy()); UI.keyboardTile = tile; assert(P.Busy())
 

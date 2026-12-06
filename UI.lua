@@ -1006,10 +1006,8 @@ function UI:ApplyEUITheme(skin)
         if self.centerBackdrop and not binderMode then pcall(skin.Panel, self.centerBackdrop, { inset = true }) end
         if self.navPanel then pcall(skin.Panel, self.navPanel, { inset = true }) end
         if self.rightPanel then pcall(skin.Panel, self.rightPanel, { inset = true }) end
-        if self.entryPanel then pcall(skin.Panel, self.entryPanel, { inset = true }) end
         if self.displayPopover then pcall(skin.Panel, self.displayPopover, { inset = true }) end
         if self.modal then pcall(skin.Panel, self.modal, { inset = true }) end
-        if self.capture then pcall(skin.Panel, self.capture, { inset = true }) end
     end
     for _, fontString in ipairs(self.themeFonts) do
         if skin.Font then pcall(skin.Font, fontString) end
@@ -2800,34 +2798,6 @@ function UI:ClearEntryHoverBinding(card, entry, scope)
     end)
 end
 
-function UI:BeginBindCapture(card, entry)
-    if InCombat() then return self:SetStatus("Bindings are locked during combat.", "warning") end
-    if not self.frame or not self.frame:IsShown() then return end
-    if self.displayPopover then self.displayPopover:Hide() end
-    self:SetQuickBind(false)
-    self:CancelDrag(true)
-    local capture = self.capture
-    capture.card, capture.entry = card, entry
-    capture.title:SetText("Bind " .. EntryLabel(entry))
-    capture.gamepadHeld = {}
-    local page = capture.gamepadPage or 1
-    for _, key in ipairs(entry.bindings or {}) do
-        local gesture = Call("ParseGamepadShortcut", key)
-        if gesture and gesture.page then page = gesture.page; break end
-    end
-    capture:SelectGamepadPage(page)
-    -- Reopen on the ability's existing mouseover scope; otherwise a normal key.
-    local scope = EntryHoverScope(entry)
-    capture:SetHoverScope(scope == "HELP" or scope == "ANY", scope == "HARM" or scope == "ANY")
-    capture:ClearAllPoints()
-    capture:SetPoint("CENTER", UIParent, "CENTER")
-    capture:Show()
-    capture:Raise()
-    capture:EnableKeyboard(true)
-    if capture.EnableGamePadButton then capture:EnableGamePadButton(true) end
-    SetKeyPropagation(capture, false)
-end
-
 function UI:SetQuickBind(enabled)
     if InCombat() then
         if not enabled then return self:EndTransientInteraction() end
@@ -2879,11 +2849,7 @@ function UI:EndTransientInteraction(reason)
     self.transientCleanupPending = nil
     if self.quickEscape then self.quickEscape:Hide(); self.quickEscape:EnableKeyboard(false) end
     if self.quickBanner then self.quickBanner:Hide() end
-    if self.capture then
-        self.capture:Hide(); self.capture:EnableKeyboard(false)
-        SetKeyPropagation(self.capture, true)
-        self.capture.card, self.capture.entry = nil, nil
-    end
+    if self.BindPanel then self.BindPanel:StopListening(true) end
     if self.modal then
         if self.modal.edit then self.modal.edit:ClearFocus() end
         if self.modal.multi then self.modal.multi:ClearFocus() end
@@ -2941,10 +2907,6 @@ function UI:GuardKeyboardFocus()
         if self.modal.edit then self.modal.edit:ClearFocus() end
         if self.modal.multi then self.modal.multi:ClearFocus() end
     end
-    if self.capture and not self.capture:IsShown() then
-        self.capture:EnableKeyboard(false)
-        SetKeyPropagation(self.capture, true)
-    end
     if self.resizeCapture then
         self.resizeCapture:EnableKeyboard(false)
         SetKeyPropagation(self.resizeCapture, true)
@@ -2986,31 +2948,10 @@ function UI:HandleQuickKey(raw, source)
     end
 end
 
-function UI:ShowEntryActions(card, entry, reopen)
+-- The focused tile (its highlight); the binding panel shows its settings.
+function UI:ShowEntryActions(card, entry)
     self.focusedEntry = entry
     self.focusedCardID = CardID(card)
-    if reopen then self.entryInspectorDismissed = false end
-    self.entryTitle:SetText(EntryLabel(entry))
-    local bindingCount = #(entry.bindings or {})
-    local primaryKey = EntryBinding(entry)
-    local savedGamepad = Call("IsGamepadShortcut", primaryKey)
-    local extraGamepad = false
-    for _, binding in ipairs(entry.bindings or {}) do
-        if binding ~= primaryKey and Call("IsGamepadShortcut", binding) then extraGamepad = true end
-    end
-    local primaryHover = Call("ParseHoverBinding", primaryKey)
-    local prefix = savedGamepad and "Gamepad: " or
-        (primaryHover and ("Mouseover (" .. (Call("FormatHoverScope", primaryHover.scope) or ""):lower() .. "): ")) or "Bound to  "
-    self.entryBinding:SetText(primaryKey and (prefix .. (FormatKey(primaryKey, EntryID(entry)) or primaryKey) ..
-        (bindingCount > 1 and ("  +" .. (bindingCount - 1)) or "") ..
-        (extraGamepad and " · Gamepad shortcut (see tooltip)" or "")) or "Not bound")
-    if self.entryMacroButton then
-        self.entryMacroButton.label:SetText((entry.kind == "spell" or entry.type == "spell") and "Make macro" or ((entry.kind == "macro" or entry.type == "macro") and "Edit macro" or "New macro"))
-    end
-    if self.entryIconButton then self.entryIconButton.label:SetText(entry.manualIcon and "Auto icon" or "Icon ID") end
-    -- The binding panel (BindPanel.lua) replaced this inspector.
-    self.entryPanel:Hide()
-    self.emptyRight:Show()
     if self.RefreshBindPanel then self:RefreshBindPanel() end
 end
 
@@ -3059,53 +3000,6 @@ function UI:ShowMacroDialog(card, entry, slot, anchor)
             macroPreview = true, previewFallback = entry and entry.icon, maxLetters = 1023,
         }
     )
-end
-
-function UI:ShowSpellMenu(owner, card, entry)
-    local menu = self.spellMenu
-    if not menu then
-        menu = CreateFrame("Frame", "BindCardsSpellMenu", UIParent, "BackdropTemplate")
-        self.spellMenu = menu
-        menu:SetSize(290, 76)
-        menu:SetClampedToScreen(true)
-        menu:EnableMouse(true)
-        Skin(menu, C.panel, C.border)
-        menu.rows = {}
-        menu:RegisterEvent("GLOBAL_MOUSE_DOWN")
-        menu:SetScript("OnEvent", function(self)
-            if self:IsShown() and not CursorInside(self) and not CursorInside(self.owner) then self:Hide() end
-        end)
-        if UISpecialFrames then tinsert(UISpecialFrames, "BindCardsSpellMenu") end
-    end
-    menu.owner = owner
-    if not owner.bindCardsSpellMenuHook then
-        owner.bindCardsSpellMenuHook = true
-        owner:HookScript("OnHide", function() if menu.owner == owner then menu:Hide() end end)
-    end
-    local labels = { entry.highestRank and "Use current rank only" or "Always use highest learned rank", "Make macro" }
-    local callbacks = {
-        function()
-            Mutate("Spell rank mode updated", function()
-                local result, message = Call("SetTileHighestRank", EntryID(entry), not entry.highestRank)
-                return result ~= nil and result ~= false, message
-            end)
-        end,
-        function() UI:ShowSpellMacroDialog(card, entry, owner) end,
-    }
-    for index, label in ipairs(labels) do
-        local row = menu.rows[index]
-        if not row then row = Button(menu, "", 274, 26); menu.rows[index] = row end
-        row:SetPoint("TOPLEFT", 8, -8 - (index - 1) * 30)
-        row.label:SetText(label)
-        local callback = callbacks[index]
-        row:SetScript("OnClick", function() menu:Hide(); callback() end)
-        row:Show()
-    end
-    menu:SetFrameStrata("FULLSCREEN_DIALOG")
-    menu:SetFrameLevel(800)
-    menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -4)
-    menu:Show()
 end
 
 function UI:ShowSpellMacroDialog(_, entry, anchor)
@@ -3661,7 +3555,7 @@ function UI:RefreshGrid()
     if self.workspaceContent then
         if card then
             self:RefreshConditions(card)
-            if self.focusedEntry then self:ShowEntryActions(card, self.focusedEntry) else self.entryPanel:Hide(); self.emptyRight:Show() end
+            if self.focusedEntry then self:ShowEntryActions(card, self.focusedEntry) end
         end
         self:RefreshWorkspace()
         return
@@ -3723,7 +3617,7 @@ function UI:RefreshGrid()
         tile:Show()
         self:StyleTile(tile)
     end
-    if self.focusedEntry then self:ShowEntryActions(card, self.focusedEntry) else self.entryPanel:Hide(); self.emptyRight:Show() end
+    if self.focusedEntry then self:ShowEntryActions(card, self.focusedEntry) end
 end
 
 function UI:RefreshProfiles()
@@ -4075,7 +3969,6 @@ function UI:SetVisualSetting(key, delta)
         local value = min(screenCap, max(0.65, (tonumber(BindCardsDB.settings.uiScale) or 1) + delta))
         BindCardsDB.settings.uiScale = floor(value * 20 + 0.5) / 20
         self.frame:SetScale(BindCardsDB.settings.uiScale)
-        if self.entryPanel then self.entryPanel:SetScale(BindCardsDB.settings.uiScale) end
         self:ApplySafeWindowBounds(false)
     else
         BindCardsDB.settings.iconSize = min(48, max(24, (tonumber(BindCardsDB.settings.iconSize) or 36) + delta))
@@ -4282,10 +4175,6 @@ end
 
 function UI:ApplyWorkspaceMode(mode, preserveSize)
     mode = mode == "panel" and "panel" or "binder"
-    if mode ~= "panel" and self.entryPanel then
-        self.entryInspectorDismissed = true
-        self.entryPanel:Hide()
-    end
     BindCardsDB = type(BindCardsDB) == "table" and BindCardsDB or {}
     BindCardsDB.settings = type(BindCardsDB.settings) == "table" and BindCardsDB.settings or {}
     BindCardsDB.settings.workspaceMode = mode
@@ -6630,191 +6519,6 @@ function UI:CreateModal(parent)
     self.modal = m
 end
 
-function UI:CreateCapture(parent)
-    local captureParent = UIParent or parent
-    local c = CreateFrame("Button", "BindCardsBindingCapture", captureParent, "BackdropTemplate")
-    c:SetFrameStrata("FULLSCREEN_DIALOG")
-    c:SetFrameLevel(1100)
-    c:SetSize(480, 252)
-    c:SetPoint("CENTER", UIParent, "CENTER")
-    c:SetClampedToScreen(true)
-    Skin(c, C.window, C.amber)
-    c:EnableMouse(true)
-    c:EnableMouseWheel(true)
-    c:RegisterForClicks("AnyDown")
-    c:Hide()
-    c:EnableKeyboard(false)
-    c.title = Font(c, 16, C.text)
-    c.title:SetPoint("TOP", 0, -23)
-    c.key = Font(c, 12, C.amber)
-    c.key:SetPoint("TOP", c.title, "BOTTOM", 0, -20)
-
-    -- Mouseover: neither toggle = a normal key; one = that disposition only;
-    -- both = any unit frame. The captured key is saved as HOVER:<scope>:<key>.
-    local hoverLabel = Font(c, 11, C.muted)
-    hoverLabel:SetPoint("TOPLEFT", 30, -97)
-    hoverLabel:SetText("Mouseover:")
-    c.hoverButtons = {}
-    c.hoverFriendly, c.hoverHostile = false, false
-    local help = Font(c, 10, C.muted)
-    help:SetPoint("BOTTOM", 0, 18)
-    c.help = help
-    function c:GetHoverScope()
-        return Call("GetHoverScope", self.hoverFriendly, self.hoverHostile)
-    end
-    function c:SetHoverScope(friendly, hostile)
-        self.hoverFriendly, self.hoverHostile = friendly and true or false, hostile and true or false
-        local scope = self:GetHoverScope()
-        for _, button in ipairs(self.hoverButtons) do
-            local on = self[button.hoverField]
-            button.label:SetText((on and "• " or "") .. button.hoverText)
-            Skin(button, on and C.raised or C.paperAlt, on and button.hoverColor or C.faint)
-            local ink = on and button.hoverColor or C.muted
-            if ink then button.label:SetTextColor(ink[1], ink[2], ink[3]) end
-        end
-        -- Controller gestures belong to native bars, not unit frames.
-        for _, button in ipairs(self.pageButtons) do SetButtonEnabled(button, not scope) end
-        if scope then
-            self.key:SetText("Press a key or click · " .. (Call("FormatHoverScope", scope) or ""))
-            local text = "Works only while the cursor is over a matching unit frame.\n" ..
-                "Plain left and right click can be bound here.\nClear removes this mouseover binding  •  Escape cancels"
-            -- Blizzard Click Casting runs first on Blizzard frames: name its clicks.
-            local native = Call("GetNativeActionClicks") or {}
-            if #native > 0 then
-                local names = {}
-                for index = 1, math.min(#native, 4) do names[index] = ReadableClick(native[index]) end
-                text = text .. "\n|cffeea840Blizzard Click Casting still uses: " .. table.concat(names, ", ") ..
-                    (#native > 4 and ", …" or "") .. "|r"
-            end
-            self.help:SetText(text)
-        else
-            self.key:SetText("Press a key, mouse button, or gamepad combination")
-            self.help:SetText("Choose Bar 1, 2 or 3, then hold LT / RT and press a face or D-pad button.\n" ..
-                "Applies to native bars outside combat. Base face buttons are reserved.\n" ..
-                "Mouse and wheel supported  •  Right-click clears  •  Escape cancels")
-        end
-    end
-    for index, spec in ipairs({
-        { field = "hoverFriendly", text = "Friendly", color = C.hoverFriendly },
-        { field = "hoverHostile", text = "Hostile", color = C.hoverHostile },
-    }) do
-        local button = Button(c, spec.text, 78, 24)
-        button.hoverField, button.hoverText, button.hoverColor = spec.field, spec.text, spec.color
-        button:SetPoint("TOPLEFT", 160 + (index - 1) * 86, -91)
-        button:SetScript("OnClick", function()
-            if spec.field == "hoverFriendly" then c:SetHoverScope(not c.hoverFriendly, c.hoverHostile)
-            else c:SetHoverScope(c.hoverFriendly, not c.hoverHostile) end
-        end)
-        -- Button's OnLeave restores the default skin; keep the scope colors.
-        button:HookScript("OnLeave", function() c:SetHoverScope(c.hoverFriendly, c.hoverHostile) end)
-        c.hoverButtons[index] = button
-    end
-    -- Hover modes capture right click, so clearing needs its own control.
-    c.clearButton = Button(c, "Clear", 78, 24)
-    c.clearButton:SetPoint("TOPLEFT", 332, -91)
-    c.clearButton:SetScript("OnClick", function()
-        local scope = c:GetHoverScope()
-        if scope then UI:ClearEntryHoverBinding(c.card, c.entry, scope)
-        else UI:SetEntryBinding(c.card, c.entry, nil) end
-        c:Hide()
-    end)
-    -- Resolve a captured key against the current mouseover scope.
-    function c:Commit(key)
-        if not key then return end
-        local scope = self:GetHoverScope()
-        if scope then key = Call("MakeHoverBinding", scope, key) end
-        if key then UI:SetEntryBinding(self.card, self.entry, key); self:Hide() end
-    end
-
-    local pageLabel = Font(c, 11, C.muted)
-    pageLabel:SetPoint("TOPLEFT", 30, -131)
-    pageLabel:SetText("Gamepad override:")
-    c.pageButtons = {}
-    function c:SelectGamepadPage(page)
-        self.gamepadPage = page
-        for index, button in ipairs(self.pageButtons) do
-            button.label:SetText((index == page and "• " or "") .. "Bar " .. index)
-            Skin(button, index == page and C.raised or C.paperAlt, index == page and C.amber or C.faint)
-        end
-    end
-    for page = 1, 3 do
-        local selectedPage = page
-        local button = Button(c, "Bar " .. page, 78, 24)
-        button:SetPoint("TOPLEFT", 160 + (page - 1) * 86, -125)
-        button:SetScript("OnClick", function() c:SelectGamepadPage(selectedPage) end)
-        -- Button's OnLeave restores the default skin; keep the selected bar's.
-        button:HookScript("OnLeave", function() if c.gamepadPage then c:SelectGamepadPage(c.gamepadPage) end end)
-        c.pageButtons[page] = button
-    end
-    if c.EnableGamePadButton then
-        c:SetScript("OnGamePadButtonDown", function(self, button)
-            if InCombat() then self:Hide(); return end
-            if self:GetHoverScope() then return end
-            self.gamepadHeld = self.gamepadHeld or {}
-            self.gamepadHeld[button] = true
-            if button == "PADLTRIGGER" or button == "PADRTRIGGER" then
-                self.key:SetText("Press a face or D-pad button")
-                return
-            end
-            local key = Call("MakeGamepadShortcut", button,
-                self.gamepadHeld.PADLTRIGGER, self.gamepadHeld.PADRTRIGGER, self.gamepadPage)
-            if key then UI:SetEntryBinding(self.card, self.entry, key); self:Hide() end
-        end)
-        c:SetScript("OnGamePadButtonUp", function(self, button)
-            if self.gamepadHeld then self.gamepadHeld[button] = nil end
-        end)
-    end
-    c:SetScript("OnKeyDown", function(self, raw)
-        -- Controller events have their own trigger-aware capture path. Some
-        -- clients also deliver PAD keys here; never record a partial chord.
-        if type(raw) == "string" and raw:match("^PAD") then return end
-        if raw == "ESCAPE" then
-            -- Keep propagation disabled until WoW has finished dispatching this
-            -- key. Hiding synchronously runs OnHide, restores propagation, and
-            -- lets the same Escape continue into UISpecialFrames.
-            SetKeyPropagation(self, false)
-            if C_Timer and C_Timer.After then
-                C_Timer.After(0, function() if self:IsShown() then self:Hide() end end)
-            else
-                self:Hide()
-            end
-            return
-        end
-        local key = CapturedKey(raw)
-        -- Backspace/Delete clear, as in normal mode, but only this scope.
-        if self:GetHoverScope() and (key == "BACKSPACE" or key == "DELETE") then
-            UI:ClearEntryHoverBinding(self.card, self.entry, self:GetHoverScope())
-            self:Hide()
-            return
-        end
-        self:Commit(key)
-    end)
-    c:SetScript("OnMouseDown", function(self, button)
-        local hover = self:GetHoverScope() ~= nil
-        local modified = (IsAltKeyDown and IsAltKeyDown()) or
-            (IsControlKeyDown and IsControlKeyDown()) or
-            (IsShiftKeyDown and IsShiftKeyDown())
-        if button == "RightButton" and not modified and not hover then
-            UI:SetEntryBinding(self.card, self.entry, nil)
-            self:Hide()
-            return
-        end
-        self:Commit(MouseKey(button, hover))
-    end)
-    c:SetScript("OnMouseWheel", function(self, delta)
-        self:Commit(CapturedKey(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN"))
-    end)
-    c:SetScript("OnHide", function(self)
-        self:EnableKeyboard(false)
-        if self.EnableGamePadButton then self:EnableGamePadButton(false) end
-        self.gamepadHeld = nil
-        SetKeyPropagation(self, true)
-        self.card, self.entry = nil, nil
-        self.hoverFriendly, self.hoverHostile = false, false
-    end)
-    self.capture = c
-end
-
 function UI:ToggleSpellbook()
     -- Guidance only when the native hardware-click target is unavailable or
     -- combat prevents the template action. Never retry via an addon opener.
@@ -7360,74 +7064,6 @@ function UI:Build()
     self.emptyRight = Font(rail, 11, C.muted)
     self.emptyRight:SetPoint("TOPLEFT", 12, -353); self.emptyRight:SetPoint("RIGHT", -12, 0)
     self.emptyRight:SetText("Click an ability for settings.")
-    self.entryPanel = CreateFrame("Frame", "BindCardsAbilityInspector", UIParent, "BackdropTemplate")
-    self.entryPanel:SetSize(190, 180)
-    self.entryPanel:SetClampedToScreen(true)
-    self.entryPanel:SetMovable(true)
-    self.entryPanel:SetToplevel(true)
-    self.entryPanel:SetFrameStrata("DIALOG")
-    self.entryPanel:SetFrameLevel(700)
-    self.entryPanel:EnableMouse(true)
-    local inspectorSettings = BindCardsDB and BindCardsDB.settings or {}
-    self.entryPanel:SetScale(tonumber(inspectorSettings.uiScale) or 1)
-    if type(inspectorSettings.entryInspectorX) == "number" and
-        type(inspectorSettings.entryInspectorY) == "number" then
-        self.entryPanel:SetPoint("CENTER", UIParent, "CENTER",
-            inspectorSettings.entryInspectorX, inspectorSettings.entryInspectorY)
-    else
-        self.entryPanel:SetPoint("CENTER", UIParent, "CENTER", 280, -20)
-    end
-    Skin(self.entryPanel, C.window, C.blueSoft)
-    local inspectorHeader = CreateFrame("Frame", nil, self.entryPanel)
-    inspectorHeader:SetPoint("TOPLEFT", 1, -1); inspectorHeader:SetPoint("TOPRIGHT", -27, -1)
-    inspectorHeader:SetHeight(27); inspectorHeader:EnableMouse(true); inspectorHeader:RegisterForDrag("LeftButton")
-    inspectorHeader:SetScript("OnDragStart", function()
-        if InCombat() then return end
-        UI.entryPanel:StartMoving()
-    end)
-    inspectorHeader:SetScript("OnDragStop", function()
-        UI.entryPanel:StopMovingOrSizing()
-        local x, y = UI.entryPanel:GetCenter()
-        local parentX, parentY = UIParent:GetCenter()
-        if x and y and parentX and parentY and not (issecretvalue and
-            (issecretvalue(x) or issecretvalue(y) or issecretvalue(parentX) or issecretvalue(parentY))) then
-            BindCardsDB.settings.entryInspectorX = x - parentX
-            BindCardsDB.settings.entryInspectorY = y - parentY
-        end
-    end)
-    local inspectorLabel = Font(inspectorHeader, 9, C.muted)
-    inspectorLabel:SetPoint("LEFT", 9, 0); inspectorLabel:SetText("ABILITY SETTINGS")
-    local inspectorClose = IconButton(self.entryPanel, "×", 22)
-    inspectorClose:SetPoint("TOPRIGHT", -4, -4)
-    inspectorClose:SetScript("OnClick", function()
-        UI.entryInspectorDismissed = true
-        UI.entryPanel:Hide()
-        UI.emptyRight:Show()
-    end)
-    self.entryInspectorClose = inspectorClose
-    self.entryTitle = Font(self.entryPanel, 12, C.text)
-    self.entryTitle:SetPoint("TOPLEFT", 10, -35); self.entryTitle:SetPoint("TOPRIGHT", -10, -35)
-    self.entryBinding = Font(self.entryPanel, 9, C.blue)
-    self.entryBinding:SetPoint("TOPLEFT", self.entryTitle, "BOTTOMLEFT", 0, -7)
-    local bind = Button(self.entryPanel, "Set binding", 102, 24, "primary"); bind:SetPoint("TOPLEFT", 10, -79)
-    bind:SetScript("OnClick", function() local card = UI:GetSelectedCard(); if card and UI.focusedEntry then UI:BeginBindCapture(card, UI.focusedEntry) end end)
-    local clear = Button(self.entryPanel, "Clear", 62, 24); clear:SetPoint("LEFT", bind, "RIGHT", 6, 0)
-    clear:SetScript("OnClick", function() local card = UI:GetSelectedCard(); if card and UI.focusedEntry then UI:SetEntryBinding(card, UI.focusedEntry, nil) end end)
-    local editMacro = Button(self.entryPanel, "Edit macro", 102, 24); editMacro:SetPoint("TOPLEFT", bind, "BOTTOMLEFT", 0, -7)
-    self.entryMacroButton = editMacro
-    editMacro:SetScript("OnClick", function() local card = UI:GetSelectedCard(); if card then UI:CardMacroAction(card) end end)
-    local entryIcon = Button(self.entryPanel, "Icon ID", 62, 24); entryIcon:SetPoint("LEFT", editMacro, "RIGHT", 6, 0)
-    self.entryIconButton = entryIcon
-    entryIcon:SetScript("OnClick", function() UI:EditEntryIcon(UI.focusedEntry) end)
-    local remove = Button(self.entryPanel, "Remove", 170, 24, "danger"); remove:SetPoint("TOPLEFT", editMacro, "BOTTOMLEFT", 0, -7)
-    remove:SetScript("OnClick", function()
-        local card, entry = UI:GetSelectedCard(), UI.focusedEntry
-        if card and entry then UI:Confirm("Remove " .. EntryLabel(entry) .. "?", "This removes the tile and its bindings.", function()
-            UI:DeleteEntry(card, entry); UI.focusedEntry = nil; UI.entryInspectorDismissed = true
-            UI.entryPanel:Hide(); UI.emptyRight:Show()
-        end) end
-    end)
-    self.entryPanel:Hide()
     local deleteCard = Button(rail, "Delete card", 86, 24, "danger")
     deleteCard:SetPoint("BOTTOMRIGHT", -9, 9)
     deleteCard:SetScript("OnClick", function() local card = UI:GetSelectedCard(); if card then UI:DeleteCard(card) end end)
@@ -7531,8 +7167,6 @@ function UI:Build()
         UI:RememberSpellbookClose()
         UI:SaveWindowPlacement(false)
         UI:SaveRememberedSelection()
-        if UI.entryPanel then UI.entryPanel:Hide() end
-        UI.entryInspectorDismissed = true
         if UI.keyboardGuardTicker then UI.keyboardGuardTicker:Cancel(); UI.keyboardGuardTicker = nil end
         UI:EndTransientInteraction()
         if UI.profileTransfer then
@@ -7549,7 +7183,6 @@ function UI:Build()
     end)
 
     self:CreateModal(f)
-    self:CreateCapture(f)
     self:CreateProfileManager()
     local settings = BindCardsDB and BindCardsDB.settings or {}
     local initialCap = min(1.40, (UIParent:GetWidth() or 960) / 980, (UIParent:GetHeight() or 650) / 680)

@@ -140,7 +140,7 @@ local function Role(frame,data)
     local ui=Addon.UI
     if ui and (frame==ui.frame or frame==ui.centerPanel) then return "none" end
     if data and data.close then return "close" end
-    if ui and (frame==ui.modal or frame==ui.capture or frame==ui.profileManager or frame==ui.profileTransfer) then return "cover" end
+    if ui and (frame==ui.modal or frame==ui.profileManager or frame==ui.profileTransfer) then return "cover" end
     if frame.bindCardsLegacyRole then return frame.bindCardsLegacyRole end
     if data and data.shell then return "cover" end
     if frame.bindCardsEntryTile then return "tile" end

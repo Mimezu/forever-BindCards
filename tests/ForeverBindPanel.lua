@@ -1,10 +1,9 @@
--- The binding panel without the game: the engine (BindPanel.lua) and every
--- look (BindPanelA..D.lua) built on stub frames, then driven through every
--- state: each mode, listening, locked, empty, full, a style switch. Catches
+-- The binding panel without the game: the engine (BindPanel.lua) and its
+-- look (BindPanelA.lua) built on stub frames, then driven through every
+-- state: each mode, listening, locked, empty, full, capture rules. Catches
 -- nil calls and wrong API use; the look itself is checked in game.
--- Run from the game folder: lua5.1 Interface/AddOns/BindCards/tests/ForeverBindPanel.lua [A|B|C|D]
+-- Run from the game folder: lua5.1 Interface/AddOns/BindCards/tests/ForeverBindPanel.lua
 local root = 'Interface/AddOns/BindCards'
-local only = ...
 local function read(path)
     local f = assert(io.open(path)); local s = f:read('*a'); f:close(); return s
 end
@@ -206,13 +205,7 @@ local function last(name)
     for i = #calls, 1, -1 do if calls[i][1] == name then return calls[i] end end
 end
 
-local styles = {}
-for _, letter in ipairs({ 'A', 'B', 'C', 'D' }) do
-    if (not only or only == letter) and io.open(root .. '/BindPanel' .. letter .. '.lua') then
-        styles[#styles + 1] = letter
-    end
-end
-assert(#styles > 0, 'no BindPanel view files yet')
+local styles = { 'A' }
 
 for _, letter in ipairs(styles) do
     UI.BindPanelViews[letter] = nil
@@ -220,7 +213,6 @@ for _, letter in ipairs(styles) do
     local spec = assert(UI.BindPanelViews[letter], 'BindPanel' .. letter .. '.lua must register UI.BindPanelViews.' .. letter)
     assert(type(spec.Build) == 'function' and type(spec.Refresh) == 'function', letter .. ': Build and Refresh')
     assert(type(spec.name) == 'string' and spec.name ~= '', letter .. ': name')
-    BindCardsDB.settings.bindPanelStyle = letter
     spell.bindings = {}
     calls = {}
 
@@ -298,10 +290,38 @@ for _, letter in ipairs(styles) do
     print('PASS ' .. letter .. ' (' .. spec.name .. '): open, listen, add/replace/remove each kind, modes, locked, full, actions')
 end
 
--- The switch: every registered look can follow another.
-if #styles > 1 and not only then
-    spell.bindings = { 'SHIFT-2', 'HOVER:HELP:BUTTON3' }
-    P:Open(card, spell, tileFrame)
-    for _, letter in ipairs(styles) do P:SetStyle(letter); P:Refresh() end
-    print('PASS switch: ' .. table.concat(styles, ' '))
+-- Capture rules per mode (they were the old capture window's).
+spell.bindings = {}
+P:Open(card, spell, tileFrame); P:StopListening()
+P:SetMode('click'); P:SetScope(true, false)
+P:Listen(nil); P:CaptureMouse('LeftButton')
+assert(spell.bindings[1] == 'HOVER:HELP:BUTTON1', 'plain left click binds on friendly frames')
+P:Listen(nil); P:CaptureMouse('RightButton')
+assert(spell.bindings[2] == 'HOVER:HELP:BUTTON2' and not P:IsListening(), 'right click binds in click-cast mode')
+P:SetScope(true, true); P:Listen(nil); P:CaptureKey('F')
+assert(spell.bindings[3] == 'HOVER:ANY:F', 'a key over any unit frame')
+P:Listen(nil); P:CaptureWheel(1)
+assert(spell.bindings[4] == 'HOVER:ANY:MOUSEWHEELUP', 'the wheel over unit frames')
+P:Listen(nil); P:CapturePad('PAD1', true)
+assert(#spell.bindings == 4 and P:IsListening(), 'the pad is ignored in click-cast mode'); P:StopListening()
+assert(P:State().nativeClicks and P:State().nativeClicks[1], 'click-cast mode lists Blizzard Click Casting clicks')
+P:SetMode('key'); assert(P:State().nativeClicks == nil, 'only in click-cast mode')
+P:Listen(nil); P:CaptureMouse('LeftButton')
+assert(#spell.bindings == 4 and P:IsListening(), 'plain left click is no key off unit frames')
+P:CaptureMouse('RightButton')
+assert(not P:IsListening() and #spell.bindings == 4, 'plain right click cancels in key mode')
+P:SetMode('pad')
+for bar = 1, 3 do
+    P:SetBar(bar); P:Listen(nil)
+    P:CapturePad('PADRTRIGGER', true); P:CapturePad('PAD1', true); P:CapturePad('PAD1', false); P:CapturePad('PADRTRIGGER', false)
+    assert(spell.bindings[#spell.bindings] == 'GAMEPAD:BAR' .. bar .. ':RT:PAD1', 'chord on bar ' .. bar)
 end
+-- Friendly/Hostile on a saved click-cast re-saves it at once, in place.
+P:ToggleBindingScope('HOVER:HELP:BUTTON1', 'hostile')
+assert(spell.bindings[1] == 'HOVER:ANY:BUTTON1', 'Hostile on: any unit frame, same place')
+P:ToggleBindingScope('HOVER:ANY:BUTTON1', 'friendly')
+assert(spell.bindings[1] == 'HOVER:HARM:BUTTON1', 'Friendly off: hostile frames')
+P:ToggleBindingScope('HOVER:HARM:BUTTON1', 'hostile')
+assert(spell.bindings[1] == 'HOVER:HARM:BUTTON1', 'never both off')
+P:Close()
+print('PASS capture: clicks, keys and wheel over unit frames, pad lockout, Click Casting list, key-mode clicks, bars, scope re-save')

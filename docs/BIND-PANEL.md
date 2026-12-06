@@ -4,19 +4,16 @@ One click on an ability tile (Binder or Panel mode) opens one panel: its
 bindings on top, small upkeep below. An ability holds up to 8 bindings of any
 kind: key (keyboard, mouse button, wheel), click-cast (mouseover on unit
 frames, Friendly / Hostile / both) and gamepad chord (LT/RT + face or D-pad,
-on Bar 1, 2 or 3).
-
-Four looks are built while the user compares them; the **A B C D** switch
-above the panel picks one (`BindCardsDB.settings.bindPanelStyle`). The losers
-and the switch go once one stays.
+on Bar 1, 2 or 3). It replaced the Binder capture window, the Panel-mode
+Ability Settings window and the right-click spell menu.
 
 | File | Role |
 | --- | --- |
 | `BindPanelModel.lua` | Words: a saved binding as kind + key caps (no frames) |
 | `BindPanel.lua` | Engine: shell, capture, actions, state |
-| `BindPanelA..D.lua` | One look each (a view) |
+| `BindPanelA.lua` | The look (a view); four were compared, A stayed |
 | `Bindings.lua` | `AddTileBinding`, `ReplaceTileBinding`, `RemoveTileBinding` |
-| `tests/ForeverBindPanel.lua` | Every view through every state, headless |
+| `tests/ForeverBindPanel.lua` | The view through every state, headless |
 
 ## A view
 
@@ -43,8 +40,7 @@ UI.BindPanelViews.A = {
 - `Refresh(view, state)` updates everything from `state` and returns the
   panel's size. Hide what a state doesn't use.
 - The engine owns the shell: skinned window (`K.Skin`), a close **×** at
-  TOPRIGHT (-4, -4, 22 px; leave room), the A B C D switch outside above it,
-  dragging on empty areas. The view owns everything else, the ability's icon
+  TOPRIGHT (-4, -4, 22 px; leave room), dragging on empty areas. The view owns everything else, the ability's icon
   and name included.
 
 ## State (what `Refresh` gets)
@@ -78,7 +74,8 @@ A binding item: `{ key, kind, caps = {"Shift","2"}, short = "S-2", mods = {SHIFT
 | `panel:StopListening()` | Cancel |
 | `panel:SetCatcherRegion(frame)` | In `Refresh` while listening: clicks and wheel over `frame` bind (default: the whole panel) |
 | `panel:SetMode("key"|"click"|"pad")` | Kind of the next capture (keeps listening) |
-| `panel:ToggleScope("friendly"|"hostile")` | Never both off |
+| `panel:ToggleScope("friendly"|"hostile")` | Scope of the next capture; never both off |
+| `panel:ToggleBindingScope(key, "friendly"|"hostile")` | Re-saves that click-cast with the new scope at once |
 | `panel:SetScope(friendly, hostile)` | Both on = any unit frame |
 | `panel:SetBar(n)` | 1-3 |
 | `panel:Remove(key)` | Remove one binding |

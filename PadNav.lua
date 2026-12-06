@@ -85,7 +85,7 @@ end
 
 ---------------------------------------------------------------------------
 -- What the pad reaches: the window, plus the stacks, ears and sheets moved to
--- UIParent, plus the ability inspector (Panel mode). Not the cards themselves
+-- UIParent, plus the binding panel. Not the cards themselves
 -- (whole-card buttons): their tabs, buttons and tiles.
 ---------------------------------------------------------------------------
 function PadNav.Controls()
@@ -105,7 +105,6 @@ function PadNav.Controls()
             if Outside(sheet) then out[#out + 1] = sheet end
         end
     end
-    if Visible(UI.entryPanel) then Pad.Collect(UI.entryPanel, out) end
     if Visible(UI.bindPanelFrame) then Pad.Collect(UI.bindPanelFrame, out) end
     local views, seen, list = {}, {}, {}
     for _, view in pairs(UI.cardViews or {}) do views[view] = true end
@@ -117,24 +116,23 @@ end
 
 -- The top popup: the modal, else a menu, else the Display popover
 function PadNav.Popup()
-    for _, p in ipairs({ UI.modal, UI.cardMenu, UI.spellMenu, UI.headerMenu, UI.displayPopover }) do
+    for _, p in ipairs({ UI.modal, UI.cardMenu, UI.headerMenu, UI.displayPopover }) do
         if Shown(p) then return p end
     end
     return nil
 end
 
--- A key being listened for: the bind capture, the window key, or Quick Bind's
+-- A key being listened for: the binding panel, the window key, or Quick Bind's
 -- tile under the mouse
 function PadNav.Busy()
-    if Shown(UI.capture) or Shown(_G.BindCardsWindowKeyCapture) then return true end
+    if Shown(_G.BindCardsWindowKeyCapture) then return true end
     if UI.BindPanel and UI.BindPanel:IsListening() then return true end
     return UI.quickBind and UI.keyboardTile ~= nil or false
 end
 
--- B in the panel: the inspector closes first (its own ×)
+-- B: the binding panel closes first
 function PadNav.Back()
     if Visible(UI.bindPanelFrame) then UI:CloseBindPanel(); return true end
-    if Visible(UI.entryPanel) and UI.entryInspectorClose then UI.entryInspectorClose:Click(); return true end
     return false
 end
 
@@ -148,30 +146,24 @@ end
 ---------------------------------------------------------------------------
 -- Rows: X / Y / R3 and the tooltip, on our own frames
 ---------------------------------------------------------------------------
-local function IsSpell(entry) return entry.kind == "spell" or entry.type == "spell" end
-local function IsMacro(entry) return entry.kind == "macro" or entry.type == "macro" end
-
--- X (Panel mode, where A opens the inspector): Set binding
+-- X: the binding panel, listening for a new binding (A opens it resting)
 local function TileBind(tile)
-    if tile.card and tile.entry then UI:BeginBindCapture(tile.card, tile.entry) end
-end
--- Y: the tile's right click (spell menu, macro editor)
-local function TileMenu(tile)
-    if tile.entry and (IsSpell(tile.entry) or IsMacro(tile.entry)) then tile:Click("RightButton") end
+    if not (tile.card and tile.entry) then return end
+    UI:OpenBindPanel(tile.card, tile.entry, tile)
+    if UI.BindPanel and not UI.BindPanel:IsListening() then UI.BindPanel:Listen(nil) end
 end
 local function TileTip(tile, shown)
     if shown and tile.entry and UI.TooltipEntry then UI.TooltipEntry(tile, tile.entry)
     elseif GameTooltip and GameTooltip:IsOwned(tile) then GameTooltip:Hide() end
 end
 
--- (Y only on a spell or macro tile, where the right click has a menu; the
--- tiles are reused, so this follows each refresh)
+-- (the tiles are reused, so this follows each refresh)
 local function MarkTile(tile)
     if not tile then return end
     local entry = tile.entry
     tile.padTip = TileTip
-    tile.padY = entry and (IsSpell(entry) or IsMacro(entry)) and TileMenu or nil
-    tile.padX = PanelMode() and TileBind or nil
+    tile.padY = nil
+    tile.padX = entry and TileBind or nil
 end
 
 local function MarkView(view)

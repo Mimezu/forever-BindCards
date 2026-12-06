@@ -1,7 +1,6 @@
 -- The binding panel: one click on a tile opens it, in Binder and Panel mode.
--- This file is the engine (shell, capture, actions, state). The look is a
--- view: BindPanelA..D.lua each register one, picked with the A B C D switch
--- above the panel until the user keeps one (docs/BIND-PANEL.md).
+-- This file is the engine (shell, capture, actions, state); the look is a
+-- view (BindPanelA.lua) on top of it (docs/BIND-PANEL.md).
 local _, private = ...
 local BindCards = _G.BindCards or private
 local UI = BindCards and BindCards.UI
@@ -10,7 +9,7 @@ local K, Model = UI.Kit, BindCards.BindPanelModel
 local C, Call = K.C, K.Call
 
 UI.BindPanelViews = UI.BindPanelViews or {}
-local STYLES = { "A", "B", "C", "D" }
+local STYLE = "A"
 local P = { views = {} }
 UI.BindPanel = P
 
@@ -21,13 +20,7 @@ local function Settings()
 end
 
 local function Style()
-    local style = Settings().bindPanelStyle
-    for _, letter in ipairs(STYLES) do
-        if letter == style and UI.BindPanelViews[letter] then return letter end
-    end
-    for _, letter in ipairs(STYLES) do
-        if UI.BindPanelViews[letter] then return letter end
-    end
+    return UI.BindPanelViews[STYLE] and STYLE or nil
 end
 
 local function IsSpell(entry) return entry and (entry.kind == "spell" or entry.type == "spell") end
@@ -74,19 +67,6 @@ function P:Create()
     f.close:SetFrameLevel(f:GetFrameLevel() + 40)
     f.close:SetScript("OnClick", function() P:Close() end)
 
-    -- A B C D: which look, while the user compares them. Goes when one stays.
-    f.switcher = CreateFrame("Frame", nil, f)
-    f.switcher:SetSize(#STYLES * 30, 22)
-    f.switcher:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 4)
-    f.switcher.buttons = {}
-    for index, letter in ipairs(STYLES) do
-        local b = K.Button(f.switcher, letter, 28, 20)
-        b:SetPoint("LEFT", (index - 1) * 30, 0)
-        b:SetScript("OnClick", function() P:SetStyle(letter) end)
-        b:HookScript("OnLeave", function() P:PaintSwitcher() end)
-        f.switcher.buttons[letter] = b
-    end
-
     -- Mouse capture: a clear button over the view's listening area.
     local catcher = CreateFrame("Button", nil, f)
     catcher:RegisterForClicks("AnyDown")
@@ -119,25 +99,7 @@ function P:Create()
     return f
 end
 
-function P:PaintSwitcher()
-    if not self.frame then return end
-    local current = Style()
-    for letter, b in pairs(self.frame.switcher.buttons) do
-        local on = letter == current
-        K.Skin(b, on and C.blueSoft or C.raised, on and C.amber or C.faint)
-        K.SetButtonEnabled(b, UI.BindPanelViews[letter] ~= nil)
-    end
-end
-
-function P:SetStyle(letter)
-    if not UI.BindPanelViews[letter] then return end
-    Settings().bindPanelStyle = letter
-    self:StopListening(true)
-    self:Place()
-    self:Refresh()
-end
-
--- One root frame per look; only the current one shows.
+-- The look's root frame, built once.
 function P:View()
     local letter = Style()
     if not letter then return nil end
@@ -219,7 +181,6 @@ function P:Open(card, entry, tile)
     self:Place()
     self.frame:Show()
     self.frame:Raise()
-    self:PaintSwitcher()
     -- Nothing bound yet: it opens listening.
     if not same and #(entry.bindings or {}) == 0 and not K.InCombat() then
         self:Listen(nil)
@@ -310,7 +271,6 @@ function P:Refresh()
     else
         catcher:Hide()
     end
-    self:PaintSwitcher()
 end
 
 -- Views call this from Refresh while listening: clicks and the wheel there bind.
@@ -337,6 +297,24 @@ function P:ToggleScope(which)
     elseif which == "hostile" then
         if self.hostile and not self.friendly then return end
         self.hostile = not self.hostile
+    end
+    self:Refresh()
+end
+
+-- Friendly/Hostile on a saved click-cast: re-saved at once with the new
+-- scope (same click, same place). Never both off.
+function P:ToggleBindingScope(key, which)
+    local hover = Call("ParseHoverBinding", key)
+    if not hover then return self:ToggleScope(which) end
+    local friendly, hostile = Model.ScopeFlags(hover.scope)
+    if which == "friendly" then friendly = not friendly else hostile = not hostile end
+    if not friendly and not hostile then return end
+    self.friendly, self.hostile = friendly, hostile
+    local scope = Call("GetHoverScope", friendly, hostile)
+    local newKey = scope and Call("MakeHoverBinding", scope, hover.key)
+    if newKey and newKey ~= key then
+        if self.listen then self:StopListening(true) end
+        UI:BindEntryKey(self.card, self.entry, newKey, key)
     end
     self:Refresh()
 end
