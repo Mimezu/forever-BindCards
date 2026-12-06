@@ -20,6 +20,13 @@ function Helpers.KeyFontSize(baseSize, text)
     return math.max(8, math.floor(baseSize * 4 / length))
 end
 
+-- Ability names on card tiles: 8 above 36 px icons (as before), smaller below.
+function Helpers.NameFontSize(iconSize)
+    iconSize = tonumber(iconSize) or 36
+    if iconSize > 36 then return 8 end
+    return math.max(6, math.floor(iconSize / 5))
+end
+
 function Helpers.CollapsedSelection(selectedID, parentID, isDescendant)
     if selectedID and parentID and type(isDescendant) == "function" and
         isDescendant(selectedID, parentID) then
