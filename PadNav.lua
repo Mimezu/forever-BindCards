@@ -106,6 +106,7 @@ function PadNav.Controls()
         end
     end
     if Visible(UI.entryPanel) then Pad.Collect(UI.entryPanel, out) end
+    if Visible(UI.bindPanelFrame) then Pad.Collect(UI.bindPanelFrame, out) end
     local views, seen, list = {}, {}, {}
     for _, view in pairs(UI.cardViews or {}) do views[view] = true end
     for _, c in ipairs(out) do
@@ -126,11 +127,13 @@ end
 -- tile under the mouse
 function PadNav.Busy()
     if Shown(UI.capture) or Shown(_G.BindCardsWindowKeyCapture) then return true end
+    if UI.BindPanel and UI.BindPanel:IsListening() then return true end
     return UI.quickBind and UI.keyboardTile ~= nil or false
 end
 
 -- B in the panel: the inspector closes first (its own ×)
 function PadNav.Back()
+    if Visible(UI.bindPanelFrame) then UI:CloseBindPanel(); return true end
     if Visible(UI.entryPanel) and UI.entryInspectorClose then UI.entryInspectorClose:Click(); return true end
     return false
 end

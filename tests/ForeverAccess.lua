@@ -81,7 +81,7 @@ assert(BINDING_NAME_BINDCARDS_TOGGLE and BINDING_CATEGORY_BINDCARDS == 'BindCard
 local bindingsXml = assert(io.open(root .. '/Bindings.xml')):read('*a')
 assert(bindingsXml:find('name="BINDCARDS_TOGGLE"', 1, true) and bindingsXml:find('BindCards:ToggleWindow()', 1, true))
 local toc = assert(io.open(root .. '/BindCards.toc')):read('*a')
-assert(toc:find('\nUI.lua\r?\nAccess.lua'), 'Access.lua loads after UI.lua')
+assert((toc:find('\nUI.lua', 1, true) or math.huge) < (toc:find('\nAccess.lua', 1, true) or 0), 'Access.lua loads after UI.lua')
 
 -- Login: button and Settings page appear.
 local loader = created[#created]

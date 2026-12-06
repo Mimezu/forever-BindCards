@@ -1253,7 +1253,17 @@ function BindCards:AssignTileBinding(tileId, key, profileId)
     end
     if #saved >= 8 then return false, "A tile can have up to 8 bindings." end
     saved[#saved + 1] = key
-    for _, sibling in ipairs(card.tiles or {}) do
+    self:DropKeyFromSiblings(card, tile, key)
+    tile.bindings = saved
+    if gamepad and self.ReclaimGamepadBinding then self:ReclaimGamepadBinding(key) end
+    self:TouchProfile(profile, "bindings")
+    self:RequestRecompile("binding-assigned")
+    return true
+end
+
+-- A key lives on one tile of a card: other tiles of the card give it up.
+function BindCards:DropKeyFromSiblings(card, tile, key)
+    for _, sibling in ipairs(card and card.tiles or {}) do
         if sibling ~= tile then
             local kept = {}
             for _, existing in ipairs(sibling.bindings or {}) do
@@ -1262,10 +1272,54 @@ function BindCards:AssignTileBinding(tileId, key, profileId)
             sibling.bindings = kept
         end
     end
+end
+
+-- The binding panel: any number of bindings of any kind (up to 8), each one
+-- added, replaced in place or removed on its own.
+function BindCards:AddTileBinding(tileId, key, profileId)
+    return self:ReplaceTileBinding(tileId, nil, key, profileId)
+end
+
+function BindCards:ReplaceTileBinding(tileId, oldKey, newKey, profileId)
+    local profile, tile, card = self:FindTileOwner(tileId, profileId)
+    if not tile then return false, "Tile not found." end
+    newKey = self:NormalizeKey(newKey)
+    if not newKey then return false, "That key is not supported." end
+    oldKey = oldKey and self:NormalizeKey(oldKey)
+    local saved, placed = {}, false
+    for _, existing in ipairs(tile.bindings or {}) do
+        local normalized = self:NormalizeKey(existing)
+        if oldKey and normalized == oldKey then
+            if not placed then saved[#saved + 1] = newKey; placed = true end
+        elseif normalized ~= newKey then
+            saved[#saved + 1] = existing
+        elseif not placed then
+            saved[#saved + 1] = existing; placed = true
+        end
+    end
+    if not placed then
+        if #saved >= 8 then return false, "A tile can have up to 8 bindings." end
+        saved[#saved + 1] = newKey
+    end
+    self:DropKeyFromSiblings(card, tile, newKey)
     tile.bindings = saved
-    if gamepad and self.ReclaimGamepadBinding then self:ReclaimGamepadBinding(key) end
+    if self:IsGamepadShortcut(newKey) and self.ReclaimGamepadBinding then self:ReclaimGamepadBinding(newKey) end
     self:TouchProfile(profile, "bindings")
     self:RequestRecompile("binding-assigned")
+    return true
+end
+
+function BindCards:RemoveTileBinding(tileId, key, profileId)
+    local profile, tile = self:FindTileOwner(tileId, profileId)
+    if not tile then return false, "Tile not found." end
+    key = self:NormalizeKey(key)
+    local kept = {}
+    for _, existing in ipairs(tile.bindings or {}) do
+        if self:NormalizeKey(existing) ~= key then kept[#kept + 1] = existing end
+    end
+    tile.bindings = kept
+    self:TouchProfile(profile, "bindings")
+    self:RequestRecompile("binding-cleared")
     return true
 end
 

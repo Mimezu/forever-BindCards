@@ -60,8 +60,12 @@ IsShiftKeyDown = function() return false end
 UI.RefreshWorkspace = function() owner.scripts.OnHide() end
 assert(loadstring('local UI, tile, CardID = ...\n' .. source:sub(clickStart, clickEnd - 1)))(
     UI, owner, function(card) return card.id end)
+UI.ShowEntryActions = function() end
+UI.OpenBindPanel = function(_, card, opened, from) UI.panelOpened = { card, opened, from } end
 owner.scripts.OnClick(owner, 'RightButton')
-assert(UI.spellMenu:IsShown(), 'right-click must not immediately refresh away the spell menu')
-UI.spellMenu.rows[1].scripts.OnClick()
-assert(entry.highestRank, 'menu opened through right-click must remain usable')
-print('PASS: spell menu toggles, macro rank semantics, reuse, dismissal and workspace right-click')
+assert(UI.panelOpened and UI.panelOpened[2] == entry and UI.panelOpened[3] == owner,
+    'right-click opens the binding panel (it holds rank and macro now)')
+UI.panelOpened = nil
+owner.scripts.OnClick(owner, 'LeftButton')
+assert(UI.panelOpened and UI.panelOpened[2] == entry, 'left-click opens the same panel')
+print('PASS: spell menu toggles, macro rank semantics, reuse, dismissal; tile clicks open the binding panel')

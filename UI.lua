@@ -1920,6 +1920,18 @@ local function EntryID(entry)
     return entry and (entry.id or entry.entryID or entry.slotID or entry.uid)
 end
 
+-- The binding panel (BindPanel*.lua) draws with the same parts, so every
+-- skin (Legacy, Retro, EUI) paints it like the rest of the window.
+UI.Kit = {
+    C = C, Skin = Skin, Button = Button, IconButton = IconButton, Font = Font,
+    ShortcutLabel = ShortcutLabel, Divider = Divider, ThemeSolid = ThemeSolid, Color = Color,
+    SetButtonEnabled = SetButtonEnabled, CursorInside = CursorInside, InCombat = InCombat,
+    SetKeyPropagation = SetKeyPropagation, Call = Call, Mutate = Mutate,
+    CapturedKey = CapturedKey, MouseKey = MouseKey, FormatKey = FormatKey, ReadableClick = ReadableClick,
+    EntryLabel = EntryLabel, EntryIcon = EntryIcon, EntryID = EntryID, CardID = CardID, Entries = Entries,
+    SpellRankText = SpellRankText, HOVER_TEXTURE = HOVER_TEXTURE,
+}
+
 local function TooltipEntry(owner, entry)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     if (entry.kind == "spell" or entry.type == "spell") and (entry.spellID or entry.id) then
@@ -2673,49 +2685,75 @@ function UI:DeleteEntry(card, entry)
     end)
 end
 
+-- Asks first when the key is taken or a mouseover click changes unit-frame
+-- clicks; proceed() runs on Yes. Returns true when it asked.
+function UI:ConfirmBindingKey(card, entry, key, proceed)
+    local hover = Call("ParseHoverBinding", key)
+    local systemAction = not hover and not Call("IsGamepadShortcut", key) and GetBindingAction and GetBindingAction(key)
+    if type(systemAction) == "string" and (
+        systemAction:match("^CLICK BindCardsBindingProxy:") or
+        systemAction:match("^CLICK BindCardsBindingButton%d+:")
+    ) then
+        systemAction = ""
+    end
+    local conflict
+    for _, otherEntry in ipairs(Entries(card)) do
+        if EntryID(otherEntry) ~= EntryID(entry) then
+            for _, otherKey in ipairs(otherEntry.bindings or {}) do
+                if otherKey == key then conflict = EntryLabel(otherEntry); break end
+            end
+        end
+        if conflict then break end
+    end
+    if systemAction and systemAction ~= "" then conflict = systemAction end
+    if conflict then
+        self:Confirm("Replace binding?", (FormatKey(key) or key) .. " is used by " .. tostring(conflict) .. ".", proceed)
+        return true
+    end
+    if hover then
+        local notes = {}
+        if hover.key == "BUTTON1" then notes[#notes + 1] = "Left click on matching unit frames will cast instead of targeting." end
+        if hover.key == "BUTTON2" then notes[#notes + 1] = "Right click on matching unit frames will cast instead of opening the unit menu." end
+        if Call("GetNativeClickBindingConflict", key) then
+            notes[#notes + 1] = "Blizzard Click Casting already uses this click on Blizzard frames and will run first."
+        end
+        if #notes > 0 then
+            self:Confirm("Bind " .. (FormatKey(key) or key) .. "?", table.concat(notes, "\n"), proceed)
+            return true
+        end
+    end
+    return false
+end
+
+-- The binding panel: adds key, or puts it in replaceKey's place.
+function UI:BindEntryKey(card, entry, key, replaceKey, confirmed)
+    if InCombat() then return self:SetStatus("Bindings are locked during combat.", "warning") end
+    if not key then return end
+    if not confirmed and self:ConfirmBindingKey(card, entry, key, function()
+        UI:BindEntryKey(card, entry, key, replaceKey, true)
+    end) then return end
+    local changed = Mutate("Binding assigned", function()
+        return Call("ReplaceTileBinding", EntryID(entry), replaceKey, key) ~= false
+    end)
+    if changed ~= false then self:AnnounceBinding(entry, key) end
+    return changed
+end
+
+function UI:RemoveEntryKey(card, entry, key)
+    if InCombat() then return self:SetStatus("Bindings are locked during combat.", "warning") end
+    return Mutate("Binding cleared", function()
+        return Call("RemoveTileBinding", EntryID(entry), key) ~= false
+    end)
+end
+
 function UI:SetEntryBinding(card, entry, key, confirmed)
     if InCombat() then return self:SetStatus("Bindings are locked during combat.", "warning") end
     if key == "ESCAPE" then return end
     if key == "BACKSPACE" or key == "DELETE" then key = nil end
     if key and not confirmed then
-        local hover = Call("ParseHoverBinding", key)
-        local systemAction = not hover and not Call("IsGamepadShortcut", key) and GetBindingAction and GetBindingAction(key)
-        if type(systemAction) == "string" and (
-            systemAction:match("^CLICK BindCardsBindingProxy:") or
-            systemAction:match("^CLICK BindCardsBindingButton%d+:")
-        ) then
-            systemAction = ""
-        end
-        local conflict
-        for _, otherEntry in ipairs(Entries(card)) do
-            if EntryID(otherEntry) ~= EntryID(entry) then
-                for _, otherKey in ipairs(otherEntry.bindings or {}) do
-                    if otherKey == key then conflict = EntryLabel(otherEntry); break end
-                end
-            end
-            if conflict then break end
-        end
-        if systemAction and systemAction ~= "" then conflict = systemAction end
-        if conflict then
-            self:Confirm("Replace binding?", (FormatKey(key) or key) .. " is used by " .. tostring(conflict) .. ".", function()
-                UI:SetEntryBinding(card, entry, key, true)
-            end)
-            return
-        end
-        if hover then
-            local notes = {}
-            if hover.key == "BUTTON1" then notes[#notes + 1] = "Left click on matching unit frames will cast instead of targeting." end
-            if hover.key == "BUTTON2" then notes[#notes + 1] = "Right click on matching unit frames will cast instead of opening the unit menu." end
-            if Call("GetNativeClickBindingConflict", key) then
-                notes[#notes + 1] = "Blizzard Click Casting already uses this click on Blizzard frames and will run first."
-            end
-            if #notes > 0 then
-                self:Confirm("Bind " .. (FormatKey(key) or key) .. "?", table.concat(notes, "\n"), function()
-                    UI:SetEntryBinding(card, entry, key, true)
-                end)
-                return
-            end
-        end
+        if self:ConfirmBindingKey(card, entry, key, function()
+            UI:SetEntryBinding(card, entry, key, true)
+        end) then return end
     end
     local changed = Mutate(key and "Binding assigned" or "Binding cleared", function()
         local result
@@ -2728,29 +2766,31 @@ function UI:SetEntryBinding(card, entry, key, confirmed)
         end
         return result ~= false
     end)
-    if changed ~= false and key then
-        C_Timer.After(0, function()
-            local hover = Call("ParseHoverBinding", key)
-            if hover then
-                -- The recompile has not run yet; the tooltip shows live status.
-                UI:SetStatus((FormatKey(key) or key) .. " assigned · mouseover on " ..
-                    ((Call("FormatHoverScope", hover.scope) or ""):lower()), "success")
-                return
-            end
-            local gamepadStatus = Call("GetGamepadBindingStatus", key)
-            if gamepadStatus then
-                UI:SetStatus(gamepadStatus, Call("GetGamepadBindingLabel", key, EntryID(entry)) == "active" and "success" or "warning")
-                return
-            end
-            local conflict = Call("GetBindingConflict", key)
-            if conflict then
-                local owner = conflict:match("^CLICK Clique") and "Clique Global/Hovercast" or "Another active override"
-                UI:SetStatus(key .. " assigned · " .. owner .. " still owns it", "warning")
-            elseif UI.quickBind then
-                UI:SetStatus(key .. " assigned · click Done to test", "success")
-            end
-        end)
-    end
+    if changed ~= false and key then self:AnnounceBinding(entry, key) end
+end
+
+function UI:AnnounceBinding(entry, key)
+    C_Timer.After(0, function()
+        local hover = Call("ParseHoverBinding", key)
+        if hover then
+            -- The recompile has not run yet; the tooltip shows live status.
+            UI:SetStatus((FormatKey(key) or key) .. " assigned · mouseover on " ..
+                ((Call("FormatHoverScope", hover.scope) or ""):lower()), "success")
+            return
+        end
+        local gamepadStatus = Call("GetGamepadBindingStatus", key)
+        if gamepadStatus then
+            UI:SetStatus(gamepadStatus, Call("GetGamepadBindingLabel", key, EntryID(entry)) == "active" and "success" or "warning")
+            return
+        end
+        local conflict = Call("GetBindingConflict", key)
+        if conflict then
+            local owner = conflict:match("^CLICK Clique") and "Clique Global/Hovercast" or "Another active override"
+            UI:SetStatus(key .. " assigned · " .. owner .. " still owns it", "warning")
+        elseif UI.quickBind then
+            UI:SetStatus(key .. " assigned · click Done to test", "success")
+        end
+    end)
 end
 
 function UI:ClearEntryHoverBinding(card, entry, scope)
@@ -2968,20 +3008,10 @@ function UI:ShowEntryActions(card, entry, reopen)
         self.entryMacroButton.label:SetText((entry.kind == "spell" or entry.type == "spell") and "Make macro" or ((entry.kind == "macro" or entry.type == "macro") and "Edit macro" or "New macro"))
     end
     if self.entryIconButton then self.entryIconButton.label:SetText(entry.manualIcon and "Auto icon" or "Icon ID") end
-    if not self.entryInspectorDismissed then
-        local settings = BindCardsDB and BindCardsDB.settings or {}
-        if settings.workspaceMode == "panel" then
-            self.entryPanel:SetScale(tonumber(settings.uiScale) or 1)
-            self.entryPanel:Show()
-            if self.entryPanel.Raise then self.entryPanel:Raise() end
-            self.emptyRight:Hide()
-        else
-            self.entryPanel:Hide()
-        end
-    else
-        self.entryPanel:Hide()
-        self.emptyRight:Show()
-    end
+    -- The binding panel (BindPanel.lua) replaced this inspector.
+    self.entryPanel:Hide()
+    self.emptyRight:Show()
+    if self.RefreshBindPanel then self:RefreshBindPanel() end
 end
 
 function UI:EditEntryIcon(entry)
@@ -3517,14 +3547,10 @@ function UI:CreateTile(index)
             return
         end
         UI:ShowEntryActions(self.card, self.entry, true)
-        if button == "RightButton" then
-            if IsShiftKeyDown and IsShiftKeyDown() then
-                UI:Confirm("Remove " .. EntryLabel(self.entry) .. "?", "This removes the tile and its bindings.", function() UI:DeleteEntry(self.card, self.entry) end)
-            elseif self.entry.kind == "spell" or self.entry.type == "spell" then
-                UI:ShowSpellMenu(self, self.card, self.entry)
-            elseif self.entry.kind == "macro" or self.entry.type == "macro" then
-                UI:ShowMacroDialog(self.card, self.entry, nil, self)
-            end
+        if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() then
+            UI:Confirm("Remove " .. EntryLabel(self.entry) .. "?", "This removes the tile and its bindings.", function() UI:DeleteEntry(self.card, self.entry) end)
+        else
+            UI:OpenBindPanel(self.card, self.entry, self)
         end
     end)
     self.tiles[index] = tile
@@ -4347,17 +4373,11 @@ function UI:CreateWorkspaceTile(view, index)
             local mode = BindCardsDB and BindCardsDB.settings and BindCardsDB.settings.workspaceMode or "binder"
             if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() then
                 UI:Confirm("Remove " .. EntryLabel(self.entry) .. "?", "Remove tile", function() UI:DeleteEntry(self.card, self.entry) end)
-            elseif button == "RightButton" and (self.entry.kind == "spell" or self.entry.type == "spell") then
-                UI:ShowSpellMenu(self, self.card, self.entry)
-                -- RefreshWorkspace hides/reuses the owner and dismisses its menu.
-                return
-            elseif button == "RightButton" and (self.entry.kind == "macro" or self.entry.type == "macro") then
-                UI:ShowMacroDialog(self.card, self.entry, nil, self)
-            elseif mode == "panel" then
-                UI:ShowEntryActions(self.card, self.entry, true)
-                UI:RefreshNavigator(); UI:RefreshConditions(self.card)
             else
-                UI:BeginBindCapture(self.card, self.entry)
+                -- One click, one panel, in both modes.
+                UI:ShowEntryActions(self.card, self.entry, true)
+                if mode == "panel" then UI:RefreshNavigator(); UI:RefreshConditions(self.card) end
+                UI:OpenBindPanel(self.card, self.entry, self)
             end
             UI:RefreshWorkspace()
         end
