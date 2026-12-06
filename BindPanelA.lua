@@ -246,6 +246,14 @@ local function Ink(text, color)
     if UI.themeFontColors then UI.themeFontColors[text] = color end
 end
 
+-- Ink on a button: retro buttons are flat grey or white, so their text and
+-- glyphs keep the skin's dark button ink, picked or not (the mark shows it).
+local function PlateInk(face, on, onColor, offColor)
+    if not face.retro then return on and onColor or offColor end
+    local skin = UI.euiSkin
+    return skin and skin.GetThemeColor and skin.GetThemeColor("buttonInk") or C.text
+end
+
 local function Resize(text, size)
     text:SetFont((text:GetFont()), size, "")
 end
@@ -543,11 +551,11 @@ end
 local function SetChip(face, chip, info, selected, locked)
     chip.info = info
     chip.label:SetText(ChipText(info))
-    Ink(chip.label, selected and face.bright or C.text)
+    Ink(chip.label, PlateInk(face, selected, face.bright, C.text))
     chip.keyGlyph:SetShown(info.kind == "key")
     chip.padGlyph:SetShown(info.kind == "pad")
     chip.ring:SetShown(info.kind == "click")
-    local tint = selected and face.bright or C.muted
+    local tint = PlateInk(face, selected, face.bright, C.muted)
     if info.kind == "key" then
         TintGlyph(chip.keyGlyph, tint)
     elseif info.kind == "pad" then
@@ -1029,7 +1037,7 @@ local function Refresh(view, state)
     for _, mode in ipairs(MODES) do
         local b, on = face.modeButtons[mode.id], state.mode == mode.id
         SetPlate(b, on)
-        TintGlyph(b.glyph, on and bright or C.muted)
+        TintGlyph(b.glyph, PlateInk(face, on, bright, C.muted))
         K.SetButtonEnabled(b, not locked)
         if on then face.modeName:SetText(mode.name) end
     end
@@ -1050,8 +1058,8 @@ local function Refresh(view, state)
         Place(face.friendly, root, PAD, y)
         SetPlate(face.friendly, friendly, C.hoverFriendly, true)
         SetPlate(face.hostile, hostile, C.hoverHostile, true)
-        Ink(face.friendly.label, friendly and WHITE or C.muted)
-        Ink(face.hostile.label, hostile and WHITE or C.muted)
+        Ink(face.friendly.label, PlateInk(face, friendly, WHITE, C.muted))
+        Ink(face.hostile.label, PlateInk(face, hostile, WHITE, C.muted))
         K.SetButtonEnabled(face.friendly, not locked)
         K.SetButtonEnabled(face.hostile, not locked)
         y = y + 22 + 8
@@ -1068,7 +1076,7 @@ local function Refresh(view, state)
         b:SetShown(pad)
         if pad then
             SetPlate(b, state.bar == bar)
-            Ink(b.label, state.bar == bar and bright or C.text)
+            Ink(b.label, PlateInk(face, state.bar == bar, bright, C.text))
             K.SetButtonEnabled(b, not locked)
         end
     end

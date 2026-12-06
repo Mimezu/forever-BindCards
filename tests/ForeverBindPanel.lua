@@ -465,6 +465,15 @@ assert(pixel ~= face and pixel.id == 'retro' and pixel.root:IsShown() and not fa
 local function pixels(glyph) return not glyph.smooth and #glyph.ink > 1 and not file(glyph.ink[1]) end
 assert(pixels(pixel.modeButtons.key.glyph) and pixels(pixel.modeButtons.click.glyph) and pixels(pixel.modeButtons.pad.glyph),
     'pixel mode icons')
+-- MS-DOS buttons are the muted grey: glyphs keep the skin's dark button ink.
+UI.euiSkin.GetThemeColor = function(key) if key == 'buttonInk' then return { 0, 0, 0, 1 } end end
+P:Refresh()
+for _, b in pairs(pixel.modeButtons) do
+    local tint = b.glyph.ink[1].tint
+    assert(tint and tint[1] == 0 and tint[2] == 0 and tint[3] == 0, 'retro mode icons in the button ink, picked or not')
+end
+UI.euiSkin.GetThemeColor = nil
+P:Refresh()
 for id, word in pairs(words) do
     assert(pixel.cells[id]:IsShown() and pixel.cells[id].label.text == word and pixels(pixel.cells[id].glyph), 'pixel ' .. id .. ' cell')
 end

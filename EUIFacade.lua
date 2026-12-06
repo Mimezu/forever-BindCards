@@ -359,9 +359,9 @@ THEMES.clean = ConsoleTheme({
     drop="6FD3B2", amber="EDA840", amberMuted="B08A45", amberFaint="5E4826",
     red="E8707C", text="F0E2C4", muted="B8A584", shortcutInactive="B8A584", topText="FFE7A6",
 })
-THEMES.clean.primaryFill = RGB("F2CC6B")
-THEMES.clean.primaryHover = RGB("FFE08A")
-THEMES.clean.primaryInk = RGB("2A1A0C")
+THEMES.clean.primaryFill = RGB("4A3415")
+THEMES.clean.primaryHover = RGB("5A4019")
+THEMES.clean.primaryInk = RGB("FFE7A6")
 THEMES.clean.inputText = RGB("F0E2C4")
 THEMES.gamecube = ConsoleTheme({
     window="30244F", panel="49376F", paper="382956", paperAlt="292236",

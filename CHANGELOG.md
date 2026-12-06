@@ -1,3 +1,8 @@
+# 0.6.2
+
+- Clean Forever: main buttons are bronze with a gold rim and gold text, no gold fill.
+- Retro skins: binding panel icons and picked labels readable on grey buttons.
+
 # 0.6.1
 
 - Clean Forever: the window's close button shows one ×.

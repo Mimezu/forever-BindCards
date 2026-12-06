@@ -120,7 +120,7 @@ do
     assert(Contrast(clean.text, clean.hover) >= 7 and Contrast(clean.muted, clean.hover) >= 4.5, "hover rows stay legible")
     assert(Contrast(clean.topText, clean.blueSoft) >= 7, "selected tab ink")
     local fill, ink = S.GetPrimaryButtonStyle(false)
-    assert(Hex(fill) == "F2CC6B" and Contrast(ink, fill) >= 7, "dark ink on the gold button")
+    assert(Hex(fill) == "4A3415" and Contrast(ink, fill) >= 7, "gold ink on the bronze button")
     assert(Contrast(ink, (S.GetPrimaryButtonStyle(true))) >= 7, "and on its hover")
     -- Lines must read as lines, not as text: visible but quiet.
     for _, line in ipairs({ "border", "faint", "amberFaint" }) do
@@ -254,7 +254,7 @@ local expected = {
     [window] = { "window", "rim8" }, [header] = { "window", "rim8" }, [card] = { "panel", "rim6" },
     [sheet] = { "panel", "rim6" }, [panel] = { "panel", "rim6" }, [tile] = { "tile", "rim3" },
     [tab] = { "tab", "rim5" }, [edit] = { "edit", "rim5" }, [button] = { "button", "rim5" },
-    [primary] = { "button_gold", "rim5" }, [danger] = { "button", "rim5" },
+    [primary] = { "tab_selected", "rim5" }, [danger] = { "button", "rim5" },
 }
 for frame, art in pairs(expected) do
     local v = Visuals(frame)
@@ -337,8 +337,9 @@ do
         "fill follows the colour the addon writes")
 
     local p = Visuals(primary)
-    assert(Near(p.fill.tint[1], 0.93) and Near(p.rim.tint[1], 1), "gold button, light edge")
-    primary:Fire("OnEnter"); assert(p.fill.tint[1] == 1 and Shown(p.glow), "primary hover: brighter, glow")
+    assert(File(p.fill) == "tab_selected" and Near(p.fill.tint[1], 1) and Near(p.rim.tint[1], GOLD[1]) and
+        not Shown(p.glow), "primary: bronze, gold rim, no gold fill")
+    primary:Fire("OnEnter"); assert(p.fill.tint[1] == 1 and Shown(p.glow), "primary hover: faint glow")
     primary:Fire("OnMouseDown"); assert(Near(p.fill.tint[1], 0.80)); primary:Fire("OnMouseUp"); primary:Fire("OnLeave")
     assert(not Shown(p.glow))
 

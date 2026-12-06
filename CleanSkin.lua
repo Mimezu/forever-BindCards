@@ -26,7 +26,6 @@ Clean.ART, Clean.DIR = ART, DIR
 local GOLD = { 0.949, 0.800, 0.420, 1 }          -- F2CC6B
 local LINE_STRONG = { 0.478, 0.361, 0.180, 1 }   -- 7A5C2E
 local HOVER_RIM = { 0.780, 0.620, 0.300, 1 }     -- between line strong and gold
-local GOLD_EDGE = { 1, 0.965, 0.863, 0.85 }      -- FFF6DC
 local CROSS = { 0.851, 0.780, 0.639, 1 }         -- D9C7A3
 local PANEL = { 0.110, 0.075, 0.047, 1 }         -- 1C130C
 local RAISED = { 0.165, 0.114, 0.067, 1 }        -- 2A1D11
@@ -283,10 +282,12 @@ function Clean:Paint(frame)
         rim = Part(v, frame, "rim", "rim5", "BORDER", 1, true)
     elseif role == "button" or role == "close" then
         if kind == "primary" then
-            fill = Part(v, frame, "fill", "button_gold", "BACKGROUND", -3)
-            local shade = disabled and 0.55 or pressed and 0.80 or hovered and 1 or 0.93
-            fill:Tint(shade, shade, shade, 1)
-            rimColor = GOLD_EDGE
+            -- Bronze with a gold rim and gold ink, like a picked tab: no
+            -- bright gold fill (it read as a mobile game).
+            fill = Part(v, frame, "fill", "tab_selected", "BACKGROUND", -3)
+            local shade = disabled and 0.55 or pressed and 0.80 or hovered and 1.12 or 1
+            fill:Tint(math.min(1, shade), math.min(1, shade), math.min(1, shade), 1)
+            rimColor = GOLD
         else
             fill = Part(v, frame, "fill", pressed and "button_down" or "button", "BACKGROUND", -3)
             fill:Tint(Lift(role == "close" and RAISED or color, 1 / 0.70, disabled and 0.6 or 1))
