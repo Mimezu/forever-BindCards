@@ -1879,6 +1879,7 @@ function BindCards:RepairDatabase(database)
                 #sourceRecord.lastCardID <= 128 then
                 record.lastCardID = sourceRecord.lastCardID
             end
+            if sourceRecord.offerCopy == true then record.offerCopy = true end
             for classFile, profileId in pairs(type(sourceRecord.classProfileIds) == "table" and
                 sourceRecord.classProfileIds or {}) do
                 if self.VALID_CLASSES[classFile] then
@@ -2607,6 +2608,7 @@ function BindCards:EnsureCharacterProfile()
     first, last = Plain(first), Plain(last)
     if type(first) ~= "string" or first == "" then first = Plain(SafeCall(UnitName, "player")) end
     local setName = self:CharacterSetName(characterKey, first, last)
+    local created = false
     if profile then
         self:RenameNumberedCharacterSet(profile, first, setName)
     else
@@ -2618,15 +2620,58 @@ function BindCards:EnsureCharacterProfile()
         if not profile then return nil end
         profile.ownerKey = characterKey
         profile.seedRacials = true
+        created = true
     end
     self.db.selections = self.db.selections or { defaults = {}, characters = {} }
     self.db.selections.characters = self.db.selections.characters or {}
     local record = self.db.selections.characters[characterKey]
     if type(record) ~= "table" then record = { classProfileIds = {} }; self.db.selections.characters[characterKey] = record end
     record.characterProfileId = profile.id
+    -- A new set offers "Start from…" once, the next time the window opens.
+    if created and #self:GetOtherCharacterSets() > 0 then record.offerCopy = true end
     self:EnsureProfileTemplates(profile.id)
     self:SeedCharacterRacials(profile)
     return profile
+end
+
+-- The pending "Start from…" offer for this character, taken once: the other
+-- characters' sets (GetOtherCharacterSets), or nil.
+function BindCards:TakeCharacterCopyOffer()
+    local characterKey = self:GetCurrentCharacterKey()
+    local characters = characterKey and self.db and self.db.selections and self.db.selections.characters
+    local record = characters and characters[characterKey]
+    if type(record) ~= "table" or not record.offerCopy then return nil end
+    record.offerCopy = nil
+    local others = self:GetOtherCharacterSets()
+    return #others > 0 and others or nil
+end
+
+-- Drops junk a copied selection record can carry: class picks for other
+-- classes and a remembered card that is in none of this character's sets.
+function BindCards:CleanCharacterSelection()
+    local characterKey = self:GetCurrentCharacterKey()
+    local classFile = self:GetCurrentClassFile()
+    local characters = characterKey and self.db and self.db.selections and self.db.selections.characters
+    local record = characters and characters[characterKey]
+    if type(record) ~= "table" or not classFile then return false end
+    local changed = false
+    if type(record.classProfileIds) == "table" then
+        for otherClass in pairs(record.classProfileIds) do
+            if otherClass ~= classFile then record.classProfileIds[otherClass], changed = nil, true end
+        end
+    end
+    if record.lastCardID ~= nil then
+        local found = false
+        for _, profile in pairs({ self:GetSelectedProfileSets({ class = classFile }) }) do
+            if type(profile) == "table" and type(profile.cards) == "table" and
+                type(record.lastCardID) == "string" and self:FindCard(record.lastCardID, profile) then
+                found = true
+                break
+            end
+        end
+        if not found then record.lastCardID, changed = nil, true end
+    end
+    return changed
 end
 
 -- Other characters' sets, for "Copy from…": { id, name, tiles }.
@@ -2641,12 +2686,41 @@ function BindCards:GetOtherCharacterSets()
     return list
 end
 
--- Replaces this character's cards with a copy of another character's cards.
-function BindCards:CopyCharacterSetFrom(sourceProfileId)
-    local target = self:GetSelectedProfileSet(self.CHARACTER_BINDER_ID)
-    local source = self.db and self.db.profiles[sourceProfileId]
+-- The character set for a profile id or a character GUID (its ownerKey).
+function BindCards:FindCharacterSet(profileIdOrGuid)
+    local profiles = self.db and self.db.profiles
+    if type(profiles) ~= "table" or type(profileIdOrGuid) ~= "string" then return nil end
+    local profile = profiles[profileIdOrGuid]
+    if type(profile) == "table" and profile.binderId == self.CHARACTER_BINDER_ID then return profile end
+    for _, candidate in pairs(profiles) do
+        if candidate.binderId == self.CHARACTER_BINDER_ID and candidate.ownerKey == profileIdOrGuid then
+            return candidate
+        end
+    end
+end
+
+local CopyCharacterSet
+
+-- Public (Heirloom uses it): replaces the current character's cards and keys
+-- with a copy of another character's set.
+--   BindCards:CopyCharacterSetFrom(sourceGuidOrProfileId)
+--     sourceGuidOrProfileId: the source character's GUID or its set's profile id.
+--   Returns the current character's set (a table) on success, or
+--   false, reason ("In combat.", "Choose another character.", ...). Never errors.
+function BindCards:CopyCharacterSetFrom(sourceGuidOrProfileId)
+    if InCombatLockdown and InCombatLockdown() then return false, "In combat." end
+    if not (self.db and self.db.profiles) then return false, "BindCards is not loaded yet." end
+    local ok, result, reason = pcall(CopyCharacterSet, self, sourceGuidOrProfileId)
+    if not ok then return false, tostring(result) end
+    if not result then return false, reason or "Could not copy." end
+    return result
+end
+
+CopyCharacterSet = function(self, sourceGuidOrProfileId)
+    local target = self:GetSelectedProfileSet(self.CHARACTER_BINDER_ID) or self:EnsureCharacterProfile()
+    local source = self:FindCharacterSet(sourceGuidOrProfileId)
     if not target then return nil, "This character has no character card yet." end
-    if not source or source.binderId ~= self.CHARACTER_BINDER_ID or source == target then
+    if not source or source == target then
         return nil, "Choose another character."
     end
     local cards, cardIds = copy(source.cards or {}), {}
@@ -2666,6 +2740,9 @@ function BindCards:CopyCharacterSetFrom(sourceProfileId)
     end
     target.cards = cards
     target.seedRacials = nil
+    local record = self.db.selections and self.db.selections.characters and
+        self.db.selections.characters[target.ownerKey]
+    if type(record) == "table" then record.offerCopy = nil end
     self:EnsureProfileTemplates(target.id) -- renames the root to this character
     self:TouchProfile(target, "bindings")
     self:RequestRecompile("character-copied")
@@ -2743,6 +2820,7 @@ eventFrame:SetScript("OnEvent", function(frame, event, ...)
         BindCards:InstallHouseEditorBindingHook()
         BindCards:EnsureDefaultProfile()
         BindCards:EnsureCharacterProfile()
+        BindCards:CleanCharacterSelection()
         BindCards:RepairProfileTemplatesAfterLogin()
         BindCards:RequestRecompile("login")
     elseif event == "SPELLS_CHANGED" then

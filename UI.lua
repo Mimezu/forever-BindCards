@@ -2607,6 +2607,31 @@ function UI:CopyCharacterFrom(source)
         end)
 end
 
+-- A new character's set: offer "Start from…" once, when the window opens.
+function UI:OfferCharacterCopy()
+    if InCombat() or not (self.frame and self.frame:IsShown()) then return false end
+    local others = Call("TakeCharacterCopyOffer")
+    if type(others) ~= "table" or #others == 0 then return false end
+    self:ShowMenu(self.frame, function(root)
+        root:CreateTitle(#others == 1 and ("Start from " .. tostring(others[1].name) .. "?") or "Start from…")
+        for _, other in ipairs(others) do
+            local source = other
+            root:CreateButton(tostring(source.name), function()
+                Mutate("Copied from " .. tostring(source.name), function()
+                    return Call("CopyCharacterSetFrom", source.id) ~= false
+                end)
+                UI:SelectBinder("character")
+            end)
+        end
+        root:CreateButton("Empty", function() end)
+    end)
+    if self.cardMenu then
+        self.cardMenu:ClearAllPoints()
+        self.cardMenu:SetPoint("CENTER", self.frame, "CENTER")
+    end
+    return true
+end
+
 function UI:AddFormCard(parent, formID)
     local parentID = CardID(parent)
     local definition = BindCards.FORM_DEFINITIONS and BindCards.FORM_DEFINITIONS[formID]
@@ -7212,6 +7237,7 @@ function UI:Toggle()
         self:Refresh()
         self.frame:Show()
         self.frame:Raise()
+        self:OfferCharacterCopy()
     end
 end
 
@@ -7224,6 +7250,7 @@ function BindCards:ShowUI()
     UI:Refresh()
     UI.frame:Show()
     UI.frame:Raise()
+    UI:OfferCharacterCopy()
 end
 function BindCards:HideUI() if UI.frame then UI.frame:Hide() end end
 function BindCards:RefreshUI() if UI.frame then UI:RequestRefresh() end end

@@ -219,6 +219,61 @@ do
     UnitFullName = nil
 end
 
+-- A new character when others have sets: "Start from…" offered once; the
+-- offer survives the load-time repair; copying clears it.
+do
+    guid, charName = 'Player-1-OFFER', 'Newcomer'
+    local fresh = assert(addon:EnsureCharacterProfile())
+    assert(addon.db.selections.characters[guid].offerCopy == true, 'offer set for a new set')
+    BindCardsDB = addon.CopyTable(addon.db)
+    addon:InitializeDatabase()
+    assert(addon.db.selections.characters[guid].offerCopy == true, 'offer survives repair')
+    local offer = assert(addon:TakeCharacterCopyOffer(), 'offer lists the other sets')
+    assert(#offer >= 1)
+    for _, other in ipairs(offer) do assert(other.id ~= fresh.id, 'own set not offered') end
+    assert(addon:TakeCharacterCopyOffer() == nil, 'offered only once')
+    assert(addon:EnsureCharacterProfile() and addon.db.selections.characters[guid].offerCopy == nil,
+        'no offer on later logins')
+end
+
+-- Public copy (Heirloom): by GUID or profile id; false + reason otherwise.
+do
+    guid, charName = 'Player-1-HEIR', 'Heir'
+    assert(addon:EnsureCharacterProfile())
+    local rootName = 'HEIR'
+    local copied = addon:CopyCharacterSetFrom('Player-1-AAAA')
+    assert(type(copied) == 'table' and copied.ownerKey == guid, 'copy by source GUID')
+    assert(Root(copied).name == rootName and SpellIDs(Root(copied)) == '7744', 'GUID copy: tiles, own root name')
+    assert(addon.db.selections.characters[guid].offerCopy == nil, 'copying clears the offer')
+    local ok, reason = addon:CopyCharacterSetFrom('Player-1-NOPE')
+    assert(ok == false and type(reason) == 'string', 'unknown source: false, reason')
+    ok, reason = addon:CopyCharacterSetFrom(guid)
+    assert(ok == false and type(reason) == 'string', 'own GUID refused')
+    ok, reason = addon:CopyCharacterSetFrom(nil)
+    assert(ok == false and type(reason) == 'string', 'nil refused without error')
+    InCombatLockdown = function() return true end
+    ok, reason = addon:CopyCharacterSetFrom('Player-1-AAAA')
+    assert(ok == false and reason == 'In combat.', 'combat: false, reason')
+    InCombatLockdown = function() return false end
+end
+
+-- Login cleanup: other classes' picks and a remembered card not in this
+-- character's sets are dropped; good values stay.
+do
+    guid, charName = 'Player-1-CLEAN', 'Tidy'
+    assert(addon:EnsureCharacterProfile())
+    local record = addon.db.selections.characters[guid]
+    local general, class = addon:GetSelectedProfileSets()
+    record.classProfileIds.MAGE = class.id
+    record.classProfileIds.PALADIN = class.id
+    record.lastCardID = 'card-from-someone-else'
+    assert(addon:CleanCharacterSelection())
+    assert(record.classProfileIds.MAGE == nil and record.classProfileIds.PALADIN == class.id, 'other class dropped, own kept')
+    assert(record.lastCardID == nil, 'unknown remembered card dropped')
+    record.lastCardID = general.cards[1].id
+    assert(not addon:CleanCharacterSelection() and record.lastCardID == general.cards[1].id, 'a real card stays')
+end
+
 -- No character key (e.g. secret GUID): no set, and nobody else's is shown.
 guid = nil
 assert(addon:GetSelectedProfileSet('character') == nil)

@@ -1,3 +1,9 @@
+# 0.6.5
+
+- New character: the first time the window opens, "Start from…" lists your other characters' sets (or Empty).
+- At login, a character's saved picks drop other classes' sets and a remembered card it doesn't have.
+- `BindCards:CopyCharacterSetFrom(guidOrProfileId)` takes a character GUID too; returns the set, or false and a reason (never errors; refuses in combat).
+
 # 0.6.4
 
 - Two characters with the same first name: the second one's set shows the last name ("Mime Silverstring"), or its initial when long ("Mime S."). An older "Mime (2)" is renamed at login. A name you chose is kept.
