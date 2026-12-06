@@ -350,6 +350,19 @@ THEMES.legacy = ConsoleTheme({
 -- the selection color).
 THEMES.legacy.classActiveAccent = true
 THEMES.legacy.classActiveBlend = 0.45
+-- Clean Forever: the smooth warm look of the binding-panel mockups; chrome is
+-- drawn by CleanSkin.lua. Tokens: docs\CLEAN-SKIN.md. Gold is the selection.
+THEMES.clean = ConsoleTheme({
+    window="1E140D", panel="1C130C", paper="1C130C", paperAlt="150E09",
+    slot="0F0A06", raised="2A1D11", hover="4F3614", border="5A4326",
+    faint="4A3620", blue="F2CC6B", blueSoft="4A3415", teal="4FB39C",
+    drop="6FD3B2", amber="EDA840", amberMuted="B08A45", amberFaint="5E4826",
+    red="E8707C", text="F0E2C4", muted="B8A584", shortcutInactive="B8A584", topText="FFE7A6",
+})
+THEMES.clean.primaryFill = RGB("F2CC6B")
+THEMES.clean.primaryHover = RGB("FFE08A")
+THEMES.clean.primaryInk = RGB("2A1A0C")
+THEMES.clean.inputText = RGB("F0E2C4")
 THEMES.gamecube = ConsoleTheme({
     window="30244F", panel="49376F", paper="382956", paperAlt="292236",
     slot="17151D", raised="554578", hover="665188", border="9A94AD",

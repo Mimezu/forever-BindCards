@@ -232,15 +232,15 @@ function R:Surface(frame, color, border)
             end
         end
         -- Track the colors BindCards asks for (hover, selection, drop) so the
-        -- chrome follows them. Blizzard Legacy zeroes backdrops; ignore those.
+        -- chrome follows them. Blizzard Legacy and Clean zero backdrops; ignore those.
         if hooksecurefunc and frame.SetBackdropBorderColor then
             hooksecurefunc(frame, "SetBackdropBorderColor", function(_, r, g, b, a)
-                if item.painting or S.GetStyle() == "legacy" then return end
+                if item.painting or S.GetStyle() == "legacy" or S.GetStyle() == "clean" then return end
                 item.border = { r, g, b, a or 1 }
                 if Kind() then R:Paint(frame) end
             end)
             hooksecurefunc(frame, "SetBackdropColor", function(_, r, g, b, a)
-                if item.painting or S.GetStyle() == "legacy" then return end
+                if item.painting or S.GetStyle() == "legacy" or S.GetStyle() == "clean" then return end
                 item.color = { r, g, b, a or 1 }
                 if Kind() then R:Paint(frame) end
             end)

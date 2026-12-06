@@ -1,7 +1,7 @@
 # Binding panel
 
 One click on an ability tile (Binder or Panel mode) opens one panel: its
-bindings on top, small upkeep below. An ability holds up to 8 bindings of any
+bindings on top, a four-cell toolbar below. An ability holds up to 8 bindings of any
 kind: key (keyboard, mouse button, wheel), click-cast (mouseover on unit
 frames, Friendly / Hostile / both) and gamepad chord (LT/RT + face or D-pad,
 on Bar 1, 2 or 3). It replaced the Binder capture window, the Panel-mode
@@ -13,6 +13,8 @@ Ability Settings window and the right-click spell menu.
 | `BindPanel.lua` | Engine: shell, capture, actions, state |
 | `BindPanelA.lua` | The look (a view); four were compared, A stayed |
 | `Bindings.lua` | `AddTileBinding`, `ReplaceTileBinding`, `RemoveTileBinding` |
+| `Assets/Clean/Panel`, `Assets/Clean/Icons` | Look A's baked art and smooth icons |
+| `tools/clean_panel_art.py` | Draws that art (PIL); `--preview DIR` composites the panel |
 | `tests/ForeverBindPanel.lua` | The view through every state, headless |
 
 ## A view
@@ -42,6 +44,34 @@ UI.BindPanelViews.A = {
 - The engine owns the shell: skinned window (`K.Skin`), a close **×** at
   TOPRIGHT (-4, -4, 22 px; leave room), dragging on empty areas. The view owns everything else, the ability's icon
   and name included.
+
+## Look A
+
+Top to bottom: icon and name, mode tray (Key, Click-cast, Gamepad), scope or
+bar pills, the well with the key caps, a chip per binding, the toolbar.
+
+- **Faces.** Two sets of frames, each built on first use and kept: `smooth`
+  (baked art, tinted from `K.C`) and `retro` (Kit buttons, pixel glyphs) while
+  `UI.euiSkin.GetRetro()` returns a value. `view.face` is the one shown.
+- **Toolbar** (`face.cells`): `icon`, `macro`, `rank`, `remove`, a glyph with
+  one word under it: Icon (`panel:Icon()`), Macro (`panel:Macro(cell)`, spells
+  and macros), Highest rank (`panel:ToggleRank()`, a toggle, spells only),
+  Remove (`panel:RemoveTile()`). Shown cells share the width; all are off when
+  `state.locked`. There is no Rank row.
+- **Scope pills.** With a click-cast picked (`face.scopeKey`) Friendly and
+  Hostile show that binding's scope and call
+  `panel:ToggleBindingScope(key, which)`: it is re-saved in place and stays
+  picked. While adding they call `panel:ToggleScope(which)` for the next capture.
+- **Target circle** on click-cast chips and on the first cap (`chip.ring`,
+  `face.well.ring`; `ring.state`): `friendly` a teal ring, `hostile` a red
+  ring, `both` a teal left half and a red right half.
+- **Art.** `SHAPES` in `BindPanelA.lua` and in the tool are the same table:
+  one image cut in three across (caps, pills, tray; scaled to the frame's
+  height) or in nine (well, lock bar) with `SetTexCoord`. Tintable art is
+  white; only the parchment cap carries colour. Change the look in the tool,
+  rerun it, keep both tables equal.
+- **Listening.** The well's rim turns gold and its glow breathes (`OnUpdate`
+  on the well, only while listening).
 
 ## State (what `Refresh` gets)
 
@@ -107,7 +137,7 @@ picks the Legacy/Retro art for a frame that isn't a plain button.
 ## Words
 
 Labels name, never explain: 1-4 words ("Key", "Click-cast", "Gamepad",
-"Friendly", "Hostile", "Bar 2", "Highest rank", "Icon", "Make macro",
+"Friendly", "Hostile", "Bar 2", "Highest rank", "Icon", "Macro",
 "Remove"). No helper sentences. A short line only for a limit or risk:
 "Locked in combat", "8 of 8", the Click Casting clash. No "only" on a toggle.
 One control per action. Icon-only buttons get a 1-2 word tooltip.

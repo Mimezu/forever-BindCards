@@ -223,6 +223,7 @@ local function Skin(frame, color, border)
     UI.themeSurfaces[frame] = { color = color or C.panel, border = b }
     if BindCards.LegacySkin then BindCards.LegacySkin:Surface(frame, color or C.panel, b) end
     if BindCards.RetroSkin then BindCards.RetroSkin:Surface(frame, color or C.panel, b) end
+    if BindCards.CleanSkin then BindCards.CleanSkin:Surface(frame, color or C.panel, b) end
 end
 
 function UI:StyleEditableText(edit)
@@ -964,6 +965,7 @@ function UI:ApplyAppearanceTheme(theme, refresh)
     end
     if BindCards.LegacySkin then BindCards.LegacySkin:Refresh() end
     if BindCards.RetroSkin then BindCards.RetroSkin:Refresh() end
+    if BindCards.CleanSkin then BindCards.CleanSkin:Refresh() end
     return theme
 end
 
@@ -975,7 +977,7 @@ function UI:SetAppearanceTheme(theme)
         eui = "Ellesmere", mimezu = "Mimezu", luminous = "Luminous",
         charcoal = "Charcoal", chalk = "Chalk", tungsten = "Tungsten",
         editorial = "Editorial", snes = "Super Nintendo", famicom = "Famicom", violetmist = "Violet Mist",
-        violetbloom = "Violet Bloom", legacy = "Blizzard Legacy",
+        violetbloom = "Violet Bloom", legacy = "Blizzard Legacy", clean = "Clean Forever",
         gamecube = "GameCube", genesis = "Genesis", ps1 = "PS1", ps2 = "PS2",
         xbox = "Xbox", xbox360 = "Xbox 360",
         macmono = "Mac Mono", msdos = "MS-DOS", win31 = "Windows 3.1",
@@ -3123,9 +3125,10 @@ function UI:RefreshNavigator()
 end
 
 function UI:StyleNavRow(row)
-    -- Legacy list rows already have a complete native rim. The old paper-tab
+    -- Legacy and Clean list rows already have a complete rim. The old paper-tab
     -- rail and connector sit above/outside it and look like broken borders.
-    local legacy = self.euiSkin and self.euiSkin.GetStyle and self.euiSkin.GetStyle() == "legacy"
+    local style = self.euiSkin and self.euiSkin.GetStyle and self.euiSkin.GetStyle()
+    local legacy = style == "legacy" or style == "clean"
     local showHierarchy = not legacy and (row.depth or 0) > 0
     row.connector:SetShown(showHierarchy)
     row.tab:SetShown(showHierarchy)
@@ -6786,7 +6789,7 @@ function UI:Build()
     self.combatBadge:ClearAllPoints(); self.combatBadge:SetPoint("RIGHT", spellbookButton, "LEFT", -8, 0)
     local display = CreateFrame("Frame", "BindCardsAppearancePopover", UIParent, "BackdropTemplate")
     -- Opens beside the binder so it never covers the Menu button.
-    display:SetSize(252, 334); display:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0)
+    display:SetSize(252, 362); display:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0)
     -- Above DIALOG card ears/inspectors, but below profile windows and modal
     -- overlays. TOOLTIP would outrank even the full-screen confirmation veil.
     display:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -6828,6 +6831,7 @@ function UI:Build()
         { "msdos", "MS-DOS", 68, 86, -193 },
         { "win31", "Win 3.1", 78, 160, -193 },
         { "legacy", "Blizzard Legacy", 228, 10, -221 },
+        { "clean", "Clean Forever", 228, 10, -249 },
     }
     for _, option in ipairs(appearanceOptions) do
         local theme, label, width, x, y = option[1], option[2], option[3], option[4], option[5]
@@ -6840,14 +6844,14 @@ function UI:Build()
         choice:SetScript("OnClick", function() UI:SetAppearanceTheme(theme) end)
         self.appearanceButtons[theme] = choice
     end
-    local ds = Font(display, 10, C.muted); ds:SetPoint("TOPLEFT", 10, -261); ds:SetText("Scale")
-    local dsm = IconButton(display, "−", 20); dsm:SetPoint("TOPLEFT", 65, -254); dsm:SetScript("OnClick", function() UI:SetVisualSetting("uiScale", -0.05) end)
+    local ds = Font(display, 10, C.muted); ds:SetPoint("TOPLEFT", 10, -289); ds:SetText("Scale")
+    local dsm = IconButton(display, "−", 20); dsm:SetPoint("TOPLEFT", 65, -282); dsm:SetScript("OnClick", function() UI:SetVisualSetting("uiScale", -0.05) end)
     self.displayScaleValue = Font(display, 9, C.text); self.displayScaleValue:SetWidth(42); self.displayScaleValue:SetJustifyH("CENTER"); self.displayScaleValue:SetPoint("LEFT", dsm, "RIGHT", 3, 0)
-    local dsp = IconButton(display, "+", 20); dsp:SetPoint("TOPLEFT", 138, -254); dsp:SetScript("OnClick", function() UI:SetVisualSetting("uiScale", 0.05) end)
-    local di = Font(display, 10, C.muted); di:SetPoint("TOPLEFT", 10, -292); di:SetText("Icons")
-    local dim = IconButton(display, "−", 20); dim:SetPoint("TOPLEFT", 65, -285); dim:SetScript("OnClick", function() UI:SetVisualSetting("iconSize", -2) end)
+    local dsp = IconButton(display, "+", 20); dsp:SetPoint("TOPLEFT", 138, -282); dsp:SetScript("OnClick", function() UI:SetVisualSetting("uiScale", 0.05) end)
+    local di = Font(display, 10, C.muted); di:SetPoint("TOPLEFT", 10, -320); di:SetText("Icons")
+    local dim = IconButton(display, "−", 20); dim:SetPoint("TOPLEFT", 65, -313); dim:SetScript("OnClick", function() UI:SetVisualSetting("iconSize", -2) end)
     self.displayIconValue = Font(display, 9, C.text); self.displayIconValue:SetWidth(42); self.displayIconValue:SetJustifyH("CENTER"); self.displayIconValue:SetPoint("LEFT", dim, "RIGHT", 3, 0)
-    local dip = IconButton(display, "+", 20); dip:SetPoint("TOPLEFT", 138, -285); dip:SetScript("OnClick", function() UI:SetVisualSetting("iconSize", 2) end)
+    local dip = IconButton(display, "+", 20); dip:SetPoint("TOPLEFT", 138, -313); dip:SetScript("OnClick", function() UI:SetVisualSetting("iconSize", 2) end)
     self:RefreshAppearanceSelector()
     menuButton:SetScript("OnClick", function(self)
         UI:ToggleHeaderMenu(self, display)

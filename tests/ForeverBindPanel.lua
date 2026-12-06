@@ -1,7 +1,9 @@
 -- The binding panel without the game: the engine (BindPanel.lua) and its
 -- look (BindPanelA.lua) built on stub frames, then driven through every
--- state: each mode, listening, locked, empty, full, capture rules. Catches
--- nil calls and wrong API use; the look itself is checked in game.
+-- state: each mode, listening, locked, empty, full, capture rules, then the
+-- look's own parts: toolbar cells, scope toggles on a picked click-cast and
+-- its target circle, smooth and retro glyphs. Catches nil calls and wrong
+-- API use; the look itself is checked in game.
 -- Run from the game folder: lua5.1 Interface/AddOns/BindCards/tests/ForeverBindPanel.lua
 local root = 'Interface/AddOns/BindCards'
 local function read(path)
@@ -85,6 +87,9 @@ function methods:SetAlpha(a) self.alpha = a end
 function methods:GetName() return self.name end
 function methods:GetAtlas() return self.atlas end
 function methods:SetAtlas(a) self.atlas = a; return true end
+function methods:SetTexture(t) self.texture = t end
+function methods:GetTexture() return self.texture end
+function methods:SetVertexColor(r, g, b, a) self.tint = { r, g, b, a } end
 function methods:IsPlaying() return false end
 function methods:GetChildren() return unpack(self.children) end
 function methods:GetRegions() return end
@@ -131,7 +136,8 @@ BindCardsDB.settings = BindCardsDB.settings or {}
 -- A fake UI: the Kit the views draw with, and the calls the engine makes.
 local calls = {}
 local function Note(name) return function(_, ...) calls[#calls + 1] = { name, ... } end end
-local C = setmetatable({}, { __index = function() return { 0.5, 0.5, 0.5, 1 } end })
+local C = setmetatable({ hoverFriendly = { 0.20, 0.576, 0.498, 1 }, hoverHostile = { 0.769, 0.118, 0.227, 1 } },
+    { __index = function() return { 0.5, 0.5, 0.5, 1 } end })
 local function Button(parent, label, w, h)
     local b = CreateFrame('Button', nil, parent)
     b.w, b.h = w or 88, h or 24
@@ -325,3 +331,174 @@ P:ToggleBindingScope('HOVER:HARM:BUTTON1', 'hostile')
 assert(spell.bindings[1] == 'HOVER:HARM:BUTTON1', 'never both off')
 P:Close()
 print('PASS capture: clicks, keys and wheel over unit frames, pad lockout, Click Casting list, key-mode clicks, bars, scope re-save')
+
+-- Look A ---------------------------------------------------------------------
+local view = assert(P.views.A, 'look A was built')
+local retro = nil
+UI.euiSkin = { GetRetro = function() return retro end }
+spell.bindings = {}
+for _, key in ipairs({ 'SHIFT-2', 'HOVER:HELP:BUTTON3', 'HOVER:HARM:BUTTON4' }) do addon:AddTileBinding(spell.id, key) end
+spell.highestRank, spell.manualIcon = nil, nil
+addon.GetHighestLearnedSpellID = function(_, tile) return tile.spellID end
+P:Open(card, spell, tileFrame)
+local face = assert(view.face, 'a face after the first refresh')
+assert(face.id == 'smooth' and face.root:IsShown(), 'smooth art without a retro skin')
+
+-- Toolbar: Icon, Macro, Highest rank, Remove; a glyph and one word each.
+local cells = assert(face.cells, 'toolbar cells')
+local words = { icon = 'Icon', macro = 'Macro', rank = 'Highest rank', remove = 'Remove' }
+local at = {}
+for id, word in pairs(words) do
+    local cell = assert(cells[id], 'cell ' .. id)
+    assert(cell:IsShown() and cell.label.text == word, id .. ' cell reads ' .. word)
+    assert(cell.glyph and cell.glyph.smooth, id .. ' cell has a smooth glyph')
+    at[id] = cell.w
+end
+assert(at.rank > at.icon and at.icon == at.macro and at.icon == at.remove, 'Highest rank is the wide cell')
+assert(math.abs(at.icon + at.macro + at.rank + at.remove - (340 - 8)) < 0.01, 'the cells fill the toolbar')
+assert(face.rankThis == nil and face.rankHighest == nil and face.rankLabel == nil, 'no Rank row')
+for _, o in ipairs(created) do
+    assert(not (o.kind == 'FontString' and (o.text == 'This rank' or o.text == 'Rank')), 'no Rank row text')
+end
+calls = {}
+cells.icon:Click(); assert(last('EditEntryIcon'), 'Icon cell: panel:Icon()')
+cells.macro:Click()
+assert(last('ShowSpellMacroDialog') and last('ShowSpellMacroDialog')[4] == cells.macro, 'Macro cell: panel:Macro(anchor)')
+assert(not cells.rank.on and not cells.rank.mark:IsShown(), 'this rank: the cell is off')
+cells.rank:Click()
+assert(spell.highestRank and cells.rank.on and cells.rank.mark:IsShown(), 'Highest rank cell: panel:ToggleRank(), then on')
+cells.rank:Click()
+assert(not spell.highestRank and not cells.rank.on, 'Highest rank cell toggles back')
+spell.manualIcon = 123; P:Refresh(); assert(cells.icon.label.text == 'Auto icon', 'a manual icon: Auto icon')
+spell.manualIcon = nil; P:Refresh()
+-- Not a spell: no Highest rank; no macro to make or edit: no Macro.
+local state = P:State(); state.isSpell, state.macroAction = false, nil
+view:Refresh(state)
+assert(not cells.rank:IsShown() and not cells.macro:IsShown() and cells.icon:IsShown() and cells.remove:IsShown(),
+    'Highest rank only for spells')
+assert(cells.icon.w == cells.remove.w and math.abs(cells.icon.w * 2 - 332) < 0.01, 'two cells share the toolbar')
+state = P:State(); state.isSpell, state.isMacro, state.macroAction = false, true, 'edit'
+view:Refresh(state)
+assert(cells.macro:IsShown() and not cells.rank:IsShown(), 'a macro tile: Icon, Macro, Remove')
+combat = true; P:Refresh()
+for id in pairs(words) do assert(cells[id].enabled == false, id .. ' cell is locked in combat') end
+combat = false; P:Refresh()
+for id in pairs(words) do assert(cells[id].enabled == true, id .. ' cell unlocks') end
+
+-- Friendly / Hostile on a picked click-cast change that binding at once; the
+-- chip's circle and the cap's circle follow.
+local function circle(ring, want, note)
+    assert(ring.state == want, note .. ': circle is ' .. tostring(ring.state) .. ', want ' .. want)
+    local both = want == 'both'
+    assert(ring.full:IsShown() == not both and ring.left:IsShown() == both and ring.right:IsShown() == both,
+        note .. ': ring or half rings')
+    local left = want == 'hostile' and C.hoverHostile or C.hoverFriendly
+    local right = want == 'friendly' and C.hoverFriendly or C.hoverHostile
+    assert(ring.leftColor == left and ring.rightColor == right, note .. ': teal and red')
+    assert(ring.left.tint[1] == left[1] and ring.right.tint[1] == right[1] and ring.full.tint[1] == left[1], note .. ': tinted')
+end
+P:SetMode('click')
+assert(view.selectedKey == 'HOVER:HELP:BUTTON3' and face.scopeKey == view.selectedKey, 'click mode picks the first click-cast')
+local chip = face.chips[2]
+assert(chip.info.key == 'HOVER:HELP:BUTTON3' and chip.on and chip.ring:IsShown() and face.well.ring:IsShown(), 'its chip is lit')
+circle(chip.ring, 'friendly', 'chip'); circle(face.well.ring, 'friendly', 'cap')
+assert(face.friendly.on and not face.hostile.on, 'the toggles show the binding')
+calls = {}
+face.hostile:Click()
+assert(spell.bindings[2] == 'HOVER:ANY:BUTTON3', 'Hostile on: re-saved for any unit frame, same place')
+assert(last('BindEntryKey')[2] == 'HOVER:ANY:BUTTON3' and last('BindEntryKey')[3] == 'HOVER:HELP:BUTTON3', 'through ToggleBindingScope')
+assert(view.selectedKey == 'HOVER:ANY:BUTTON3' and view.selectedIndex == 2 and chip.on, 'the same chip stays picked')
+circle(chip.ring, 'both', 'chip'); circle(face.well.ring, 'both', 'cap')
+assert(face.friendly.on and face.hostile.on, 'both toggles on')
+face.friendly:Click()
+assert(spell.bindings[2] == 'HOVER:HARM:BUTTON3' and view.selectedIndex == 2, 'Friendly off: hostile frames')
+circle(chip.ring, 'hostile', 'chip'); circle(face.well.ring, 'hostile', 'cap')
+assert(not face.friendly.on and face.hostile.on, 'Hostile alone')
+face.hostile:Click()
+assert(spell.bindings[2] == 'HOVER:HARM:BUTTON3', 'never both off')
+assert(spell.bindings[3] == 'HOVER:HARM:BUTTON4', 'other click-casts are untouched')
+circle(face.chips[3].ring, 'hostile', 'other chip')
+-- Adding: no click-cast is picked, so the toggles set the next capture.
+P:Listen(nil)
+assert(face.scopeKey == nil and not face.well.ring:IsShown(), 'adding: nothing picked')
+assert(type(face.well.scripts.OnUpdate) == 'function', 'listening: the well pulses')
+face.well.scripts.OnUpdate(face.well, 0.016)
+calls = {}
+face.friendly:Click()
+assert(not last('BindEntryKey') and spell.bindings[2] == 'HOVER:HARM:BUTTON3', 'adding: no binding is re-saved')
+assert(P.friendly and P.hostile and P:IsListening(), 'adding: the next capture lands on both')
+P:CaptureMouse('Button4'); assert(spell.bindings[4] == 'HOVER:ANY:BUTTON4', 'the new click-cast took the scope')
+assert(face.well.scripts.OnUpdate == nil, 'not listening: no pulse')
+circle(face.chips[4].ring, 'both', 'new chip')
+P:Remove('HOVER:ANY:BUTTON4')
+
+-- Smooth glyphs come from Assets\Clean; every file the face uses is there.
+local function file(t) return type(t.texture) == 'string' and t.texture:match('BindCards\\(Assets\\Clean\\.+)$') end
+local function inked(glyph, name)
+    return glyph.smooth and #glyph.ink == 1 and file(glyph.ink[1]) == 'Assets\\Clean\\Icons\\' .. name .. '.png'
+end
+P:SetMode('key')
+assert(inked(face.modeButtons.key.glyph, 'Key') and inked(face.modeButtons.click.glyph, 'Click') and
+    inked(face.modeButtons.pad.glyph, 'Pad'), 'smooth mode icons')
+assert(inked(cells.icon.glyph, 'ImageS') and inked(cells.macro.glyph, 'MacroS') and inked(cells.rank.glyph, 'RankS') and
+    inked(cells.remove.glyph, 'TrashS'), 'smooth toolbar icons')
+assert(inked(face.chips[1].keyGlyph, 'KeyS') and inked(face.chips[1].padGlyph, 'PadS') and inked(face.add.glyph, 'PlusS') and
+    inked(face.lock.glyph, 'LockS'), 'smooth chip, plus and lock icons')
+assert(file(face.chips[1].x.glyph) == 'Assets\\Clean\\Icons\\CloseS.png' and face.chips[1].x.glyph.atlas == nil, 'smooth x')
+assert(file(chip.ring.full) == 'Assets\\Clean\\Panel\\Ring.png' and file(chip.ring.left) == 'Assets\\Clean\\Panel\\RingLeft.png' and
+    file(chip.ring.right) == 'Assets\\Clean\\Panel\\RingRight.png', 'the circle is a ring and two half rings')
+local art = 0
+for _, o in ipairs(created) do
+    local path = o.kind == 'Texture' and file(o)
+    if path then
+        art = art + 1
+        local f = io.open(root .. '/' .. path:gsub('\\', '/'), 'rb')
+        assert(f, 'missing art: ' .. path); f:close()
+    end
+end
+assert(art > 100, 'the smooth face draws with baked art')
+
+-- A retro desktop: pixel glyphs and Kit buttons on a second face; back again.
+retro = 'macmono'; P:Refresh()
+local pixel = view.face
+assert(pixel ~= face and pixel.id == 'retro' and pixel.root:IsShown() and not face.root:IsShown(), 'retro skin: the pixel face')
+local function pixels(glyph) return not glyph.smooth and #glyph.ink > 1 and not file(glyph.ink[1]) end
+assert(pixels(pixel.modeButtons.key.glyph) and pixels(pixel.modeButtons.click.glyph) and pixels(pixel.modeButtons.pad.glyph),
+    'pixel mode icons')
+for id, word in pairs(words) do
+    assert(pixel.cells[id]:IsShown() and pixel.cells[id].label.text == word and pixels(pixel.cells[id].glyph), 'pixel ' .. id .. ' cell')
+end
+assert(pixels(pixel.chips[1].keyGlyph) and pixel.chips[1].x.glyph.atlas == 'uitools-icon-close', 'pixel chip glyphs')
+assert(pixel.add.plus and pixel.add.plus.text == '+' and not pixel.add.smooth, 'the dashed plus')
+assert(pixel.rankThis == nil and pixel.rankHighest == nil, 'no Rank row on retro either')
+P:SetMode('click')
+assert(pixel.chips[2].ring.state == 'hostile' and pixel.well.ring.state == 'hostile', 'retro circle follows the scope')
+pixel.friendly:Click()
+assert(spell.bindings[2] == 'HOVER:ANY:BUTTON3' and pixel.chips[2].ring.state == 'both' and pixel.well.ring.state == 'both',
+    'retro toggles re-save the picked click-cast')
+pixel.cells.rank:Click(); assert(spell.highestRank and pixel.cells.rank.on, 'retro Highest rank cell')
+pixel.cells.rank:Click()
+for _, mode in ipairs({ 'key', 'click', 'pad' }) do
+    P:SetMode(mode); P:Refresh(); P:Listen(spell.bindings[1]); P:Refresh(); P:StopListening()
+    P:Listen(nil); P:Refresh(); P:StopListening()
+end
+combat = true; P:Refresh(); combat = false; P:Refresh()
+local before = #created
+for _ = 1, 100 do
+    for _, mode in ipairs({ 'key', 'click', 'pad' }) do
+        P:SetMode(mode); P:Refresh(); P:Listen(spell.bindings[1]); P:Refresh(); P:StopListening()
+    end
+end
+assert(#created == before, 'retro face: refresh made ' .. (#created - before) .. ' new frames')
+retro = nil; P:Refresh()
+assert(view.face == face and face.root:IsShown() and not pixel.root:IsShown(), 'retro off: the smooth face again')
+for _ = 1, 100 do
+    for _, mode in ipairs({ 'key', 'click', 'pad' }) do
+        P:SetMode(mode); P:Refresh(); P:Listen(spell.bindings[1]); P:Refresh(); P:StopListening()
+    end
+end
+assert(#created == before, 'smooth face: refresh made ' .. (#created - before) .. ' new frames')
+calls = {}
+cells.remove:Click()
+assert(last('Confirm') and last('DeleteEntry') and not P.frame:IsShown(), 'Remove cell: panel:RemoveTile()')
+print('PASS look A: toolbar cells, no Rank row, scope toggles and circle on a picked click-cast, smooth and retro glyphs, no new frames')

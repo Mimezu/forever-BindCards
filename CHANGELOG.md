@@ -1,3 +1,12 @@
+# 0.6.0
+
+- New skin: Clean Forever (Appearance). Smooth gradients, rounded corners, soft gold glow.
+- One binding panel for every tile click, with up to 8 bindings per ability.
+- Panel footer: Icon, Macro, Highest rank, Remove.
+- Friendly / Hostile change a selected mouseover binding at once; its circle shows teal, red or both.
+- Smooth icons and parchment keys; pixel icons only in Mac Mono, MS-DOS and Win 3.1.
+- Show ability names works at any icon size.
+
 # 0.4.51
 
 - Mouseover keys leave neutral NPCs alone; the key keeps its normal binding.
