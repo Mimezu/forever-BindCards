@@ -1,3 +1,7 @@
+# 0.6.4
+
+- Two characters with the same first name: the second one's set shows the last name ("Mime Silverstring"), or its initial when long ("Mime S."). An older "Mime (2)" is renamed at login. A name you chose is kept.
+
 # 0.6.3
 
 - Clean Forever: no thin dark lines across buttons and frames at odd UI scales.
@@ -257,10 +261,6 @@
 - Support spell/item actions and native macros; report rejected writes and macro limits instead of claiming inactive saves are active.
 - Add `/bc gamepad off` for restoration before addon disable, and `/bc gamepad on` to resume.
 - Mock-native regression checks pass; live beta casting, rendering and protected-action checks remain required. In-combat condition transitions are deferred, not secure form substitutions.
-
-## 0.6.4 (2026-12-06)
-
-- Two characters with the same first name: the second one's set shows the last name ("Mime Silverstring"), or its initial when long ("Mime S."). An older "Mime (2)" is renamed at login. A name you chose is kept.
 
 ## 0.4.16 — Header menu workaround
 
