@@ -150,6 +150,7 @@ end
 
 local function Restore(frame, item)
     for _, visual in pairs(item.visuals or {}) do visual:SetShown(false) end
+    if item.hiddenGlyph then item.hiddenGlyph:Show(); item.hiddenGlyph = nil end
     for texture, alpha in pairs(item.original) do texture:SetAlpha(alpha) end
     wipe(item.original)
     if item.hiddenBackdrop then
@@ -340,6 +341,10 @@ function Clean:Paint(frame)
         local shade = pressed and 0.8 or 1
         cross:SetVertexColor(c[1] * shade, c[2] * shade, c[3] * shade, 1)
         cross:SetAlpha(1); cross:SetShown(true)
+        -- Hide the facade's atlas X outright: fading it alone let other
+        -- skins' restores bring it back beside our cross.
+        local glyph = data.closeGlyph
+        if glyph and glyph.Hide then glyph:Hide(); item.hiddenGlyph = glyph end
         if frame.label then
             if item.original[frame.label] == nil then item.original[frame.label] = frame.label:GetAlpha() end
             frame.label:SetAlpha(0)

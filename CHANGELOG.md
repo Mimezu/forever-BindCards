@@ -1,3 +1,7 @@
+# 0.6.1
+
+- Clean Forever: the window's close button shows one ×.
+
 # 0.6.0
 
 - New skin: Clean Forever (Appearance). Smooth gradients, rounded corners, soft gold glow.

@@ -412,6 +412,11 @@ do
             assert(Shown(Visuals(card).fill) and S.GetVisualState(card).panelBackground.alpha == 0)
             assert(card.bg[4] == 0 and card.edge[4] == 0)
             assert(S.GetVisualState(close).closeGlyph.alpha == 0 and Visuals(close).cross.shown)
+            local glyph = S.GetVisualState(close).closeGlyph
+            assert(not glyph.shown, "atlas X hidden, not only faded")
+            glyph:SetAlpha(1)
+            assert(not glyph.shown, "another skin's alpha restore cannot bring the second X back")
+            glyph:SetAlpha(0)
             local retro = Retro.objects[card]
             assert(not retro or not retro.border or retro.border[4] ~= 0, "RetroSkin ignores our zeroed backdrop")
         else
@@ -426,6 +431,7 @@ do
             end
             if theme == "eui" or theme == "mimezu" then
                 assert(S.GetVisualState(close).closeGlyph.alpha == 1 and close.label.alpha == 1, "close glyph restored")
+                assert(S.GetVisualState(close).closeGlyph.shown, "close glyph shown again")
             end
         end
     end
